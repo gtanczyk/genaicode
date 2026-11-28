@@ -224,6 +224,12 @@ activity or open its transcript. **Thread links** shows other filtered threads t
 pull request, Claude project, topic, repository or local directory. If the open chat has recorded
 delegations for the selected native session, its worker tasks appear in the detail panel.
 
+**Time map** places every filtered thread by its last update. The centre is now, with rings at an
+hour, a day, a week and 30 days. Threads sharing identifiers occupy neighbouring angles, grouped
+by PR first, then Claude project, topic, repository and local directory. A solid line connects a
+direct neighbour of the selection. Dotted lines trace one shortest chain to each indirect neighbour.
+Other threads remain visible. Rotate the map or use the thread picker to inspect crowded points.
+
 With `ui --sessions`, and once `genaicode topics refresh` has sorted your sessions, the empty
 chat page starts with your topics: those that wait for you, those agents work on now, and how
 much of each agent's plan is used. Under each plan it says which topics that agent's work of the

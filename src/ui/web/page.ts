@@ -478,6 +478,28 @@ blockquote.unsent { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywh
 .radar-map ellipse,.radar-map line { vector-effect: non-scaling-stroke; stroke-width: 1; }
 .radar-map line { stroke: var(--faint); stroke-dasharray: 3 4; }
 .radar-map line.selected { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
+.time-radar svg { display:block; width:100%; max-height: min(58vh,550px); min-height:280px; background:radial-gradient(circle at center, color-mix(in srgb,var(--accent) 6%,var(--panel)),var(--panel) 72%); }
+.time-axis,.time-ring { fill:none; stroke:var(--line); stroke-width:1; }
+.time-axis { stroke-dasharray:2 5; }
+.time-tick { font:10px var(--mono); fill:var(--muted); }
+.time-origin { fill:var(--muted); }
+.time-edge { stroke:var(--muted); opacity:.45; stroke-dasharray:2 4; }
+.time-edge.direct { stroke:var(--accent); opacity:.48; stroke-dasharray:none; }
+.time-point { cursor:pointer; }
+.time-mark { fill:var(--muted); stroke:var(--panel); stroke-width:1; }
+.time-point[data-link=direct] .time-mark,.time-legend .direct { fill:var(--accent); background:var(--accent); }
+.time-point[data-link=indirect] .time-mark,.time-legend .indirect { fill:var(--ok); background:var(--ok); }
+.time-point[data-link=selected] .time-mark { fill:var(--text); stroke:var(--accent); stroke-width:2.5; }
+.time-name { text-anchor:middle; fill:var(--muted); font-size:10px; paint-order:stroke; stroke:var(--panel); stroke-width:3px; }
+.time-caption rect { fill:var(--panel); stroke:var(--line); }
+.time-caption text { text-anchor:middle; fill:var(--text); font:600 12px var(--sans, sans-serif); }
+.time-legend,.time-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:6px 14px; font-size:12px; color:var(--muted); }
+.time-legend span,.time-controls label { display:flex; align-items:center; gap:6px; min-width:0; }
+.time-legend i { width:7px; height:7px; border-radius:50%; background:var(--muted); }
+.time-controls { border-top:1px solid var(--line); margin-top:6px; padding-top:10px; }
+.time-controls select { max-width: min(205px,48vw); }
+.time-controls input { width:80px; accent-color:var(--accent); }
+.time-radar p { margin:4px 14px 12px; font-size:12px; color:var(--muted); }
 .radar-hub, .radar-node { position: absolute; transform: translate(-50%,-50%); text-align: center; }
 .radar-hub { left:50%; top:50%; background: var(--text); color: var(--panel); padding: 6px 12px; border-radius: 20px; max-width:30%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font: 600 13px var(--mono); }
 .radar-node { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; width: 29%; max-width: 152px; min-height: 47px; padding: 5px 6px; cursor: pointer; color: var(--text); line-height: 1.3; }
