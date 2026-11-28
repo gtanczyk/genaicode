@@ -1146,6 +1146,75 @@ describe('the Needs you page looks as its baseline', { timeout: 30_000 }, () => 
     }
   });
 
+  it.each(THEMES)('time radar with one hundred threads in %s mode', async (theme) => {
+    const page = await newPage(browser, theme, { width: 1440, height: 960 });
+    const projects = [
+      'Atlas',
+      'Studio',
+      'Catalog',
+      'Billing',
+      'Relay',
+      'Storage',
+      'Build',
+      'Search',
+      'Editor',
+      'Runtime',
+    ];
+    const titles = [
+      'Release review',
+      'Quota report',
+      'Restore session',
+      'Export results',
+      'Filter threads',
+      'Retry handler',
+      'Audit events',
+      'Review settings',
+      'Index updates',
+      'Visual checks',
+    ];
+    const sessions = Array.from({ length: 100 }, (_, i) => {
+      const team = Math.floor(i / 10);
+      const title = titles[i % 10] + ' · ' + projects[team];
+      const agent = ['claude', 'codex', 'antigravity'][i % 3]!;
+      // Two overlapping contexts per project, plus independent sessions.
+      const cwd = i % 10 < 5 ? '/work/' + projects[team] : '/work/thread-' + i;
+      return session('time-' + String(i).padStart(3, '0'), {
+        title,
+        agent,
+        source: agent,
+        cwd,
+        repository: i % 10 >= 4 && i % 10 < 9 ? 'studio/' + projects[team] : undefined,
+        updatedAt: NOW - (i === 0 ? 1 : 5 + ((i * 733) % 9900)) * MINUTE,
+      });
+    });
+    try {
+      await page.route('**/api/sessions?*', (route) => route.fulfill({ json: { ...listing, sessions, asks: [] } }));
+      await page.goto(url!);
+      await page.getByRole('button', { name: 'All sessions', exact: true }).click();
+      await page.getByRole('button', { name: 'Activity radar', exact: true }).click();
+      const radar = page.getByRole('region', { name: 'Activity radar' });
+      await radar.getByRole('button', { name: 'Time map', exact: true }).click();
+      const map = radar.getByRole('group', { name: 'Threads by last update and shared context' });
+      await map.getByRole('button').last().waitFor();
+      expect(await map.getByRole('button').count()).toBe(100);
+      expect(await map.locator('[data-link=direct]').count()).toBe(4);
+      expect(await map.locator('[data-link=indirect]').count()).toBe(4);
+      await page.mouse.move(0, 0);
+      await settle(page);
+      await expectScreenshot(radar, `time-radar-${theme}`);
+      const picker = radar.getByRole('combobox', { name: 'Thread', exact: true });
+      await picker.selectOption({ index: 99 });
+      const rotate = radar.getByRole('slider', { name: 'Rotate' });
+      const marks = map.locator('.time-mark');
+      const before = await marks.first().getAttribute('cx');
+      await rotate.focus();
+      await rotate.press('ArrowRight');
+      expect(await marks.first().getAttribute('cx')).not.toBe(before);
+    } finally {
+      await page.context().close();
+    }
+  });
+
   it('the session list and open transcript, light and dark', async () => {
     for (const theme of THEMES) {
       const page = await newPage(browser, theme, { width: 1280, height: 800 });

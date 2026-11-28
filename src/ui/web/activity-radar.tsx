@@ -4,6 +4,9 @@ import type { SessionState } from '../../agents/session.js';
 import { chatTitle, folderName, sessionKey } from '../sidebar.js';
 import { ago } from '../sessions.js';
 
+import { connection } from './radar-layout.js';
+import { TimeRadar } from './time-radar.js';
+
 const PAGE_SIZE = 6;
 
 function activity(row: SessionInfo) {
@@ -14,27 +17,6 @@ function activity(row: SessionInfo) {
   if (row.turnInProgress) return 'Running';
   if (attention === 'stalled') return 'Stalled';
   return row.state ? { active: 'Active', waiting: 'Waiting', unfinished: 'Unfinished' }[row.state] : 'Unknown';
-}
-
-function connection(
-  from: SessionInfo,
-  to: SessionInfo,
-  topics: Record<string, string>,
-  topicNames: Map<string, string>,
-) {
-  const pr = from.pullRequests?.find((a) =>
-    to.pullRequests?.some((b) => a.repository === b.repository && a.number === b.number),
-  );
-  if (pr) return { rank: 0, label: `Same PR · ${pr.repository}#${pr.number}` };
-  if (from.project?.id && from.project.id === to.project?.id)
-    return { rank: 1, label: `Same Claude project · ${from.project.name ?? from.project.id}` };
-  const topic = topics[sessionKey(from)];
-  if (topic && topic === topics[sessionKey(to)])
-    return { rank: 2, label: `Same topic · ${topicNames.get(topic) ?? topic}` };
-  if (from.repository && from.repository === to.repository)
-    return { rank: 3, label: `Same repository · ${from.repository}` };
-  if (from.cwd && from.where === 'local' && to.where === 'local' && from.cwd === to.cwd)
-    return { rank: 4, label: `Same directory · ${from.cwd}` };
 }
 
 export function ActivityRadar({
@@ -52,7 +34,8 @@ export function ActivityRadar({
   liveSource?: string;
   onOpen(row: SessionInfo): void;
 }) {
-  const [links, setLinks] = useState(false);
+  const [mode, setMode] = useState<'agent' | 'links' | 'time'>('agent');
+  const links = mode === 'links';
   const [linkPage, setLinkPage] = useState(0);
   const [selected, select] = useState<string>();
   const [moreFor, setMoreFor] = useState<string>();
@@ -128,71 +111,87 @@ export function ActivityRadar({
       <div className="radar-grid">
         <div className="radar-map-card">
           <div className="radar-mode" role="group" aria-label="Map connections">
-            <button className="btn sm" aria-pressed={!links} onClick={() => setLinks(false)}>
+            <button className="btn sm" aria-pressed={mode === 'agent'} onClick={() => setMode('agent')}>
               Agent threads
             </button>
-            <button className="btn sm" aria-pressed={links} onClick={() => setLinks(true)}>
+            <button className="btn sm" aria-pressed={links} onClick={() => setMode('links')}>
               Thread links
             </button>
+            <button className="btn sm" aria-pressed={mode === 'time'} onClick={() => setMode('time')}>
+              Time map
+            </button>
           </div>
-          <div
-            className="radar-map"
-            role="group"
-            aria-label={links ? 'Connected threads' : `Threads of ${focus.agent}`}
-          >
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              {[16, 32, 47].map((r) => (
-                <ellipse key={r} cx="50" cy="50" rx={r} ry={r} />
-              ))}
-              {nodes.map(({ row, x, y }) => (
-                <line key={sessionKey(row)} x1="50" y1="50" x2={x} y2={y} className={row === focus ? 'selected' : ''} />
-              ))}
-            </svg>
-            <strong className="radar-hub" title={links ? chatTitle(focus) : focus.agent}>
-              {links ? chatTitle(focus) : focus.agent}
-            </strong>
-            {nodes.map(({ row, label, x, y }) => (
-              <button
-                key={sessionKey(row)}
-                className="radar-node"
-                style={{ left: x + '%', top: y + '%' }}
-                aria-label={`${chatTitle(row)} · ${activity(row)}`}
-                title={`${chatTitle(row)} · ${label}`}
-                aria-pressed={row === focus}
-                onClick={() => pick(row)}
+          {mode === 'time' ? (
+            <TimeRadar rows={rows} topics={topics} focus={focus} pick={pick} now={now} />
+          ) : (
+            <>
+              <div
+                className="radar-map"
+                role="group"
+                aria-label={links ? 'Connected threads' : `Threads of ${focus.agent}`}
               >
-                <span className="radar-dot" data-state={activity(row)} />
-                <b>{chatTitle(row)}</b>
-                <small>
-                  {links ? row.agent : activity(row)} · {ago(now - row.updatedAt)}
-                </small>
-              </button>
-            ))}
-          </div>
-          <div className="radar-page">
-            <span>{links ? 'Shared PR, project, topic or directory' : 'Last activity · newest first'}</span>
-            <span>{mapped.length ? `${offset + 1}–${offset + nodes.length} of ${mapped.length}` : '0 links'}</span>
-            {mapped.length > PAGE_SIZE && (
-              <>
-                <button
-                  className="btn sm"
-                  disabled={!page}
-                  onClick={() => goTo(page - 1)}
-                  aria-label="Previous threads"
-                >
-                  ←
-                </button>
-                <button
-                  className="btn sm"
-                  disabled={offset + PAGE_SIZE >= mapped.length}
-                  onClick={() => goTo(page + 1)}
-                  aria-label="Next threads"
-                >
-                  →
-                </button>
-              </>
-            )}
-          </div>
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  {[16, 32, 47].map((r) => (
+                    <ellipse key={r} cx="50" cy="50" rx={r} ry={r} />
+                  ))}
+                  {nodes.map(({ row, x, y }) => (
+                    <line
+                      key={sessionKey(row)}
+                      x1="50"
+                      y1="50"
+                      x2={x}
+                      y2={y}
+                      className={row === focus ? 'selected' : ''}
+                    />
+                  ))}
+                </svg>
+                <strong className="radar-hub" title={links ? chatTitle(focus) : focus.agent}>
+                  {links ? chatTitle(focus) : focus.agent}
+                </strong>
+                {nodes.map(({ row, label, x, y }) => (
+                  <button
+                    key={sessionKey(row)}
+                    className="radar-node"
+                    style={{ left: x + '%', top: y + '%' }}
+                    aria-label={`${chatTitle(row)} · ${activity(row)}`}
+                    title={`${chatTitle(row)} · ${label}`}
+                    aria-pressed={row === focus}
+                    onClick={() => pick(row)}
+                  >
+                    <span className="radar-dot" data-state={activity(row)} />
+                    <b>{chatTitle(row)}</b>
+                    <small>
+                      {links ? row.agent : activity(row)} · {ago(now - row.updatedAt)}
+                    </small>
+                  </button>
+                ))}
+              </div>
+              <div className="radar-page">
+                <span>{links ? 'Shared PR, project, topic or directory' : 'Last activity · newest first'}</span>
+                <span>{mapped.length ? `${offset + 1}–${offset + nodes.length} of ${mapped.length}` : '0 links'}</span>
+                {mapped.length > PAGE_SIZE && (
+                  <>
+                    <button
+                      className="btn sm"
+                      disabled={!page}
+                      onClick={() => goTo(page - 1)}
+                      aria-label="Previous threads"
+                    >
+                      ←
+                    </button>
+                    <button
+                      className="btn sm"
+                      disabled={offset + PAGE_SIZE >= mapped.length}
+                      onClick={() => goTo(page + 1)}
+                      aria-label="Next threads"
+                    >
+                      →
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
         </div>
         <article className="radar-detail" aria-label="Thread details">
           <div className="radar-meta">
