@@ -10,7 +10,7 @@ fails. Merging to master refreshes the `release` PR; merging that publishes to n
 
 ### Added
 
-- **See the Genaicode wolf pack in every activity radar view.** (#401)
+- **Follow the wolf pack across an illustrated ridge in every activity radar view.** (#402)
 
 - **Explore thread activity over time on a rotatable map of linked conversations.** (#400)
 
