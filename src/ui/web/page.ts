@@ -467,7 +467,13 @@ blockquote.unsent { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywh
 .activity-radar { container-type: inline-size; margin: 18px 0; }
 .radar-head, .radar-agents, .radar-page, .radar-meta { display: flex; align-items: center; gap: 8px; }
 .radar-head { justify-content: space-between; flex-wrap: wrap; }
-.radar-head h2 { font-size: 23px; letter-spacing: -.035em; margin: 0; }
+.radar-pack { position:relative; flex:none; width:72px; height:42px; isolation:isolate; }
+.radar-pack i, .radar-pack::before, .radar-pack::after { position:absolute; background:var(--wolf) center / contain no-repeat; }
+.radar-pack i { inset:2px 15px -2px; }
+.radar-pack::before, .radar-pack::after { content:''; width:30px; height:30px; top:1px; opacity:.68; z-index:-1; }
+.radar-pack::before { left:0; transform:rotate(-11deg); }
+.radar-pack::after { right:0; transform:rotate(11deg); }
+.radar-head h2 { display:flex; align-items:center; gap:9px; font-size: 23px; letter-spacing: -.035em; margin: 0; }
 .radar-head span, .radar-agents small, .radar-page, .radar-meta, .radar-detail small, .radar-place { color: var(--muted); font-size: 12px; }
 .radar-agents { margin: 12px 0 16px; flex-wrap: wrap; }
 .radar-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(245px,1fr); gap: 12px; align-items: start; }

@@ -95,7 +95,12 @@ export function ActivityRadar({
   return (
     <section className="activity-radar" aria-label="Activity radar">
       <header className="radar-head">
-        <h2>Activity radar</h2>
+        <h2>
+          <span className="radar-pack" aria-hidden="true">
+            <i />
+          </span>
+          Activity radar
+        </h2>
         <span>
           {agents.size} {agents.size === 1 ? 'agent' : 'agents'} · {rows.length}{' '}
           {rows.length === 1 ? 'thread' : 'threads'}
