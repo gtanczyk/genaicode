@@ -301,6 +301,16 @@ describe('MCP servers', () => {
     });
     expect(JSON.stringify(report.geminiConfig)).not.toContain('test-key');
     expect(existsSync(report.geminiFile)).toBe(false);
+    // An administrator's enforced sign-in is not replaced: the run stops and names both.
+    const managed = join(dir, 'managed-gemini-settings.json');
+    writeFileSync(managed, JSON.stringify({ security: { auth: { enforcedType: 'vertex-ai' } } }));
+    const refused = await gemini({ command: bin, authType: 'gemini-api-key' }).run({
+      ...task,
+      env: { ...env, GEMINI_CLI_SYSTEM_SETTINGS_PATH: managed, GEMINI_API_KEY: 'test-key' },
+    }).result;
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).toContain('vertex-ai');
+    expect(JSON.stringify(refused)).toContain('Nothing was started');
     // Without the key nothing starts, so the saved sign-in is never what runs.
     expect(await gemini({ command: bin, authType: 'gemini-api-key' }).run({ ...task, env }).result).toMatchObject({
       ok: false,

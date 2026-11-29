@@ -12,6 +12,7 @@ import { runWithVerify, type VerifyReport } from '../agents/verify.js';
 import { defaultAgents } from '../agents/defaults.js';
 import { delegationBrief, pack } from '../agents/pack.js';
 import {
+  PROFILE_PATH,
   packRoot,
   profileChoices,
   projectTeams,
@@ -24,7 +25,7 @@ import {
 import { codexLive } from '../agents/drivers/codex-live.js';
 import { museLive } from '../agents/drivers/muse-live.js';
 import { sendSession } from '../agents/sessions/send.js';
-import { automationProblem, automationRoster } from './automation-agents.js';
+import { automationProblem, automationRoster, type AutomationAgent } from './automation-agents.js';
 import { detachSend } from './detach-send.js';
 import { ago, resumeCommand } from '../ui/sessions.js';
 import type { AgentTools, AgentToolsListing } from '../ui/agent-tools.js';
@@ -143,6 +144,8 @@ export interface CliEnvironment {
   agents?: readonly CodingAgent[];
   /** API-billed drivers supplied by an embedding host for explicit --pack / --delegate launches. */
   automationAgents?: readonly CodingAgent[];
+  /** The same with each agent's billing, in place of the roster read from the environment. */
+  automationRoster?: readonly AutomationAgent[];
   /** Both stdin and stdout are terminals: `genaicode` with no arguments opens the chat. */
   interactive?: boolean;
   /** The protocol input of `acp`. Default: `process.stdin`. */
@@ -827,8 +830,17 @@ async function runUi(
   // Agents that join a team nobody named: the ones billed through a key set for this launch. An
   // agent on its own sign-in takes part only when the person names it.
   const unprompted = new Set<string>();
-  // Agents that report no token usage: the budget cannot stop them, so they join only by name.
-  const unmetered = new Set<string>();
+  // What each agent's usage reports leave out, for the warning a team with it gets.
+  const usageGaps = new Map<string, string>();
+  const gapWarning = (names: readonly string[]) =>
+    names
+      .filter((name) => usageGaps.has(name))
+      .map((name) => `${name} ${usageGaps.get(name)}: the session budget does not cap its work.\n`)
+      .join('');
+  // Agents the person named on the command line. A team file in the project is not that.
+  const named = new Set<string>(options.agent ? [options.agent] : []);
+  const consented = (name: string) => unprompted.has(name) || named.has(name);
+  const unconfirmed = (team: PackProfile) => [...new Set([team.lead, ...team.members])].filter((n) => !consented(n));
   const refused = (names: readonly (string | undefined)[]) => {
     const reason = names.map((name) => name && teamProblem(name)).find(Boolean);
     if (reason) cli.stderr.write(`${reason}\n`);
@@ -841,14 +853,16 @@ async function runUi(
       );
       return EXIT_USAGE;
     }
-    const roster = cli.automationAgents
-      ? cli.automationAgents.map((agent) => ({ agent, billing: 'api' as const, metered: true }))
-      : automationRoster(cli.env, options.agentMcp);
+    const roster: readonly AutomationAgent[] = cli.automationRoster
+      ? cli.automationRoster
+      : cli.automationAgents
+        ? cli.automationAgents.map((agent) => ({ agent, billing: 'api' as const, metered: true }))
+        : automationRoster(cli.env, options.agentMcp);
     const billed = roster.map((entry) => entry.agent);
     agents = options.budget.maxTokens ? billed : billed.filter((agent) => agent.name === 'claude');
     for (const entry of roster) {
-      if (!entry.metered) unmetered.add(entry.agent.name);
-      else if (entry.billing === 'api') unprompted.add(entry.agent.name);
+      if (entry.usageGap) usageGaps.set(entry.agent.name, entry.usageGap);
+      if (entry.metered && entry.billing === 'api') unprompted.add(entry.agent.name);
     }
     teamProblem = (name) => automationProblem(name, billed, options.budget);
     if (!agents.length) {
@@ -885,10 +899,15 @@ async function runUi(
         if (saved) {
           if (options.agent) saved.lead = options.agent;
           validateTeam(saved, choices, teamProblem);
+          const pending = unconfirmed(saved);
+          if (pending.length)
+            throw new Error(
+              `${PROFILE_PATH} names ${pending.join(', ')}, which would run on a sign-in or without a usage report. A file in the project does not turn that on: confirm with --pack ${saved.lead}:${saved.members.join(',')}.`,
+            );
         }
       } catch (error) {
         cli.stderr.write(
-          `${error instanceof Error ? error.message : error} Use an explicit --pack LEAD:MEMBERS to override it.\n`,
+          `${error instanceof Error ? error.message : error}${/confirm with --pack/.test(String(error)) ? '' : ' Use an explicit --pack LEAD:MEMBERS to override it.'}\n`,
         );
         return EXIT_USAGE;
       }
@@ -922,8 +941,9 @@ async function runUi(
       members = saved ? saved.members.map(member) : installed.includes(lead) ? installed : [lead, ...installed];
       startupNotice = `${saved ? 'Project pack' : 'Pack'}: ${lead.name} leads · members: ${members.map((agent) => agent.name).join(', ')}.`;
     } else {
-      const named = [spec.lead, ...spec.members];
-      if (refused(named) || !knownAgents(cli, agents, named, '--pack')) return EXIT_USAGE;
+      const team = [spec.lead, ...spec.members];
+      if (refused(team) || !knownAgents(cli, agents, team, '--pack')) return EXIT_USAGE;
+      for (const name of team) named.add(name);
       lead = member(spec.lead);
       if (!lead.capabilities.mcp) {
         cli.stderr.write(`Agent "${lead.name}" cannot lead a pack because it does not support MCP.\n`);
@@ -933,11 +953,7 @@ async function runUi(
     }
     // The team is what this launch runs: an agent nobody put in it is not offered or messaged.
     const teamAgents = [...new Set([lead, ...members])];
-    const unlimited = teamAgents.filter((agent) => unmetered.has(agent.name)).map((agent) => agent.name);
-    if (unlimited.length)
-      cli.stderr.write(
-        `${unlimited.join(', ')} ${unlimited.length > 1 ? 'report' : 'reports'} no token usage: the session budget cannot limit ${unlimited.length > 1 ? 'their' : 'its'} work.\n`,
-      );
+    cli.stderr.write(gapWarning(teamAgents.map((agent) => agent.name)));
     if (options.sessions) {
       sessionAgents = teamAgents;
       towerInbox = new TowerInbox(sessionAgents, cli.env, indexed);
@@ -993,10 +1009,19 @@ async function runUi(
     const homeCwd = options.noProject ? await fs.realpath(launchCwd).catch(() => launchCwd) : undefined;
     const projectTeam = async (directory: string) =>
       directory === homeCwd ? undefined : readPackProfile(await packRoot(directory));
+    const left = await projectTeam(launchCwd).then(
+      (saved) => (saved ? unconfirmed(saved) : []),
+      () => [],
+    );
+    if (left.length)
+      cli.stderr.write(
+        `${PROFILE_PATH} names ${left.join(', ')}, which would run on a sign-in or without a usage report: --delegate leaves ${left.length > 1 ? 'them' : 'it'} out. Name the team with --pack to use ${left.length > 1 ? 'them' : 'it'}.\n`,
+      );
     projectLead = async (directory) => {
       const saved = await projectTeam(directory);
       if (saved) validateTeam(saved, profileChoices(helpers, cli.env), teamProblem);
-      return saved?.lead;
+      // A lead the file names starts the chat only on API billing, or when the person named it too.
+      return saved && consented(saved.lead) ? saved.lead : undefined;
     };
     agents = agents.map((agent) =>
       agent.capabilities.mcp
@@ -1015,8 +1040,9 @@ async function runUi(
                   profileChoices(helpers, cli.env),
                   teamProblem,
                 );
-              // No saved team: the agents with a key, never one on its own sign-in.
-              return saved?.members ?? [...unprompted];
+              // The agents with a key, and of a saved team those the person named: a file in the
+              // project does not put an agent on its own sign-in to work.
+              return saved?.members.filter(consented) ?? [...unprompted];
             },
             readLimits: knownLimits,
           })
@@ -1052,7 +1078,12 @@ async function runUi(
     const last = options.home
       ? await lastHomeSession(launchCwd, indexed, agents, options.agent, cli.env)
       : await lastSessionIn(launchCwd, indexed, agents, options.agent, cli.env);
-    if (last) {
+    if (last && options.delegate && !consented(last.agent)) {
+      // The last chat ran on an agent nobody named now: automatic delegation does not resume on it.
+      cli.stderr.write(
+        `The last chat here ran on ${last.agent}, which is not on API billing: --delegate starts a new chat. Add -a ${last.agent} to continue that one.\n`,
+      );
+    } else if (last) {
       restored = last.id;
       initial ??= last.agent;
     }
@@ -1078,8 +1109,7 @@ async function runUi(
     }
     initial = start.agent.name;
   }
-  if (options.delegate && initial && unmetered.has(initial))
-    cli.stderr.write(`${initial} reports no token usage: the session budget cannot limit its work.\n`);
+  if (options.delegate && initial) cli.stderr.write(gapWarning([initial]));
   const ui = await (cli.loadUi ?? loadBundledUi)();
   // `--sessions`: the index of every agent's sessions, as tools of the agent in this chat.
   // Session discovery and handoff drafts do not dispatch another turn.

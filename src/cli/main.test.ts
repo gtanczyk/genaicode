@@ -154,6 +154,71 @@ describe('parseCli', () => {
     expect(() => parseCli(['chat', '--restore'])).toThrow();
   });
 
+  it('does not resume or take from a team file an agent on its own sign-in that nobody named', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'genaicode-consent-'));
+    const work = mkdtempSync(join(tmpdir(), 'genaicode-consent-work-'));
+    dirs.push(home, work);
+    const agent = (name: string, sessions: { id: string; updatedAt: number }[] = []) => ({
+      ...fakeAgent(name, []),
+      capabilities: { resume: true, mcp: true },
+      sessions: {
+        name,
+        where: 'local' as const,
+        list: async () =>
+          sessions.map((session) => ({ ...session, cwd: work, source: name, agent: name, where: 'local' as const })),
+      },
+    });
+    const keyed = agent('keyed', [{ id: 'k-old', updatedAt: 1000 }]);
+    const signedIn = agent('signed', [{ id: 's-last', updatedAt: 2000 }]);
+    const partial = agent('partial');
+    const automationRoster = [
+      { agent: keyed, billing: 'api' as const, metered: true },
+      { agent: signedIn, billing: 'plan' as const, metered: true },
+      { agent: partial, billing: 'plan' as const, metered: true, usageGap: 'reports output tokens only' },
+    ];
+    const env = { PATH: pathWith('keyed-cli', 'signed-cli', 'partial-cli'), HOME: home };
+    let launch: UiLaunch | undefined;
+    const loadUi = async () => {
+      const inspect = async (seen: UiLaunch) => ((launch = seen), 0);
+      return { runWeb: inspect, runChat: inspect };
+    };
+    const run = async (...argv: string[]) => {
+      const test = environment({
+        argv: ['ui', '--max-tokens', '1000', ...argv],
+        agents: [keyed, signedIn, partial],
+        automationRoster,
+        env,
+        cwd: work,
+        loadUi,
+      });
+      return { code: await main(test.cli), err: test.err() };
+    };
+    // The last chat ran on a sign-in: --delegate starts a new one on the keyed agent and says why.
+    const fresh = await run('--delegate', '--restore');
+    expect(fresh.code).toBe(EXIT_OK);
+    expect(launch).toMatchObject({ agent: 'keyed' });
+    expect(launch!.continueFrom).toBeUndefined();
+    expect(fresh.err).toContain('Add -a signed');
+    // Named, it continues.
+    expect((await run('--delegate', '--restore', '-a', 'signed')).code).toBe(EXIT_OK);
+    expect(launch).toMatchObject({ agent: 'signed', continueFrom: 's-last' });
+
+    // A team file in the project is not the person naming an agent.
+    mkdirSync(join(work, '.genaicode'));
+    writeFileSync(join(work, '.genaicode', 'pack.json'), JSON.stringify({ lead: 'signed', members: ['partial'] }));
+    const bare = await run('--pack');
+    expect(bare.code).toBe(EXIT_USAGE);
+    expect(bare.err).toContain('confirm with --pack signed:partial');
+    const delegated = await run('--delegate');
+    expect(delegated.code).toBe(EXIT_OK);
+    expect(launch).toMatchObject({ agent: 'keyed' });
+    expect(delegated.err).toContain('--delegate leaves them out');
+    // Named on the command line, the team runs, with what its usage reports leave out.
+    const confirmed = await run('--pack', 'signed:partial');
+    expect(confirmed.code).toBe(EXIT_OK);
+    expect(confirmed.err).toContain('partial reports output tokens only');
+  });
+
   it('ui --home starts in neutral home and --restore brings back the last recorded conversation', async () => {
     const root = mkdtempSync(join(tmpdir(), 'genaicode-home-cli-'));
     dirs.push(root);

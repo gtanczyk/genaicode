@@ -29,7 +29,8 @@ export interface GeminiAgentOptions {
    * Select and enforce this authentication for the run, over a sign-in saved in the user's
    * settings: `gemini-api-key` (`GEMINI_API_KEY`) or `vertex-ai` (`GOOGLE_CLOUD_PROJECT`,
    * `GOOGLE_CLOUD_LOCATION`). Written to a private system settings file for the run, which wins
-   * over user and project settings. A run without the variables fails before Gemini starts.
+   * over user and project settings. A run without the variables fails before Gemini starts, and
+   * so does one whose system settings already enforce another sign-in.
    */
   authType?: 'gemini-api-key' | 'vertex-ai';
 }
@@ -270,6 +271,12 @@ function prepareGemini(task: AgentTask, options: GeminiAgentOptions): PreparedRu
     ? geminiMcpConfig(task.mcpServers, { allowMcpTools: options.allowMcpTools })
     : { mcpServers: {} };
   const security = isObject(existing?.security) ? existing.security : {};
+  // An administrator's enforced sign-in stays the administrator's: the run does not replace it.
+  const enforced = isObject(security.auth) ? security.auth.enforcedType : undefined;
+  if (authType && typeof enforced === 'string' && enforced !== authType)
+    throw new Error(
+      `Gemini's system settings (${existingPath}) enforce the "${enforced}" sign-in, and this run asks for "${authType}". Nothing was started.`,
+    );
   const merged = {
     ...(existing ?? {}),
     mcpServers: { ...existingMcp, ...config.mcpServers },
