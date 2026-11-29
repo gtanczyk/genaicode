@@ -18,6 +18,7 @@ agent joins on an API key you set or, where its provider allows that, on its own
 
   - A pack nobody named takes the agents with an API key set. Codex, Copilot CLI, opencode and Muse also run on their own sign-in when you name them in `--pack`, `-a` or `.genaicode/pack.json`. Claude Code and Antigravity join on API billing only.
   - Cursor (`CURSOR_API_KEY`), Gemini CLI (`GEMINI_API_KEY`) and Mistral Vibe (`MISTRAL_API_KEY`) join with their key. Vertex AI needs `GOOGLE_GENAI_USE_VERTEXAI=true`; a Google Cloud project alone no longer selects it.
+  - Mistral Vibe and Muse report no token usage, so the budget cannot stop them: they join only when you name them, with a warning.
   - Gemini CLI in a pack uses its key over a saved Google sign-in, and `--delegate` starts the chat on an agent billed through a key.
   - Naming an agent that cannot take part says what it needs. `--max-cost` without `--max-tokens` names the agent that needs a token budget.
   - Claude Code in a pack reads the project's `CLAUDE.md` again, and can bill through Bedrock, Vertex or Foundry. Codex takes `CODEX_API_KEY` and `OPENAI_BASE_URL`.

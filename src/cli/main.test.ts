@@ -281,6 +281,24 @@ describe('parseCli', () => {
     expect(await main(billed.cli)).toBe(EXIT_OK);
     expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'claude', 'codex']);
 
+    // Mistral Vibe reports no token usage: a budget cannot stop it, so it joins only by name, with a warning.
+    const unmeteredEnv = {
+      PATH: pathWith('claude', 'vibe'),
+      ANTHROPIC_API_KEY: 'test-key',
+      MISTRAL_API_KEY: 'test-key',
+    };
+    const quiet = environment({ argv: ['ui', '--pack', ...tokens], env: unmeteredEnv, loadUi });
+    expect(await main(quiet.cli)).toBe(EXIT_OK);
+    expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'claude']);
+    const warned = environment({ argv: ['ui', '--pack', 'claude:vibe', ...tokens], env: unmeteredEnv, loadUi });
+    expect(await main(warned.cli)).toBe(EXIT_OK);
+    expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'claude', 'vibe']);
+    expect(warned.err()).toContain('vibe reports no token usage');
+    // With its key alone, --delegate has no agent to hand work to.
+    expect(
+      await refused(['ui', '--delegate', ...tokens], { PATH: pathWith('vibe'), MISTRAL_API_KEY: 'test-key' }),
+    ).toContain('API billing');
+
     // --delegate starts on an agent billed through a key, not on the first installed sign-in.
     const both = pathWith('codex', 'cursor-agent');
     const delegate = ['ui', '--delegate', ...tokens];

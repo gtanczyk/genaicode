@@ -827,6 +827,8 @@ async function runUi(
   // Agents that join a team nobody named: the ones billed through a key set for this launch. An
   // agent on its own sign-in takes part only when the person names it.
   const unprompted = new Set<string>();
+  // Agents that report no token usage: the budget cannot stop them, so they join only by name.
+  const unmetered = new Set<string>();
   const refused = (names: readonly (string | undefined)[]) => {
     const reason = names.map((name) => name && teamProblem(name)).find(Boolean);
     if (reason) cli.stderr.write(`${reason}\n`);
@@ -840,11 +842,14 @@ async function runUi(
       return EXIT_USAGE;
     }
     const roster = cli.automationAgents
-      ? cli.automationAgents.map((agent) => ({ agent, billing: 'api' as const }))
+      ? cli.automationAgents.map((agent) => ({ agent, billing: 'api' as const, metered: true }))
       : automationRoster(cli.env, options.agentMcp);
     const billed = roster.map((entry) => entry.agent);
     agents = options.budget.maxTokens ? billed : billed.filter((agent) => agent.name === 'claude');
-    for (const entry of roster) if (entry.billing === 'api') unprompted.add(entry.agent.name);
+    for (const entry of roster) {
+      if (!entry.metered) unmetered.add(entry.agent.name);
+      else if (entry.billing === 'api') unprompted.add(entry.agent.name);
+    }
     teamProblem = (name) => automationProblem(name, billed, options.budget);
     if (!agents.length) {
       cli.stderr.write(
@@ -928,6 +933,11 @@ async function runUi(
     }
     // The team is what this launch runs: an agent nobody put in it is not offered or messaged.
     const teamAgents = [...new Set([lead, ...members])];
+    const unlimited = teamAgents.filter((agent) => unmetered.has(agent.name)).map((agent) => agent.name);
+    if (unlimited.length)
+      cli.stderr.write(
+        `${unlimited.join(', ')} ${unlimited.length > 1 ? 'report' : 'reports'} no token usage: the session budget cannot limit ${unlimited.length > 1 ? 'their' : 'its'} work.\n`,
+      );
     if (options.sessions) {
       sessionAgents = teamAgents;
       towerInbox = new TowerInbox(sessionAgents, cli.env, indexed);
@@ -1057,15 +1067,19 @@ async function runUi(
   }
   if (options.delegate && !initial) {
     // Nobody chose an agent: the chat starts on one billed through a key, never on a sign-in.
-    const start = detectAgents(agents, cli.env).find(({ agent, path }) => path && unprompted.has(agent.name));
+    const start = detectAgents(agents, cli.env).find(
+      ({ agent, path }) => path && agent.capabilities.mcp && unprompted.has(agent.name),
+    );
     if (!start) {
       cli.stderr.write(
-        `No installed agent on API billing can start --delegate (${[...unprompted].join(', ')}). Choose the agent with -a.\n`,
+        `No installed agent with MCP support on API billing can start --delegate (${[...unprompted].join(', ')}). Choose the agent with -a.\n`,
       );
       return EXIT_USAGE;
     }
     initial = start.agent.name;
   }
+  if (options.delegate && initial && unmetered.has(initial))
+    cli.stderr.write(`${initial} reports no token usage: the session budget cannot limit its work.\n`);
   const ui = await (cli.loadUi ?? loadBundledUi)();
   // `--sessions`: the index of every agent's sessions, as tools of the agent in this chat.
   // Session discovery and handoff drafts do not dispatch another turn.

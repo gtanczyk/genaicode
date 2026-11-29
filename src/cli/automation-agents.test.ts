@@ -45,6 +45,11 @@ describe('automationRoster', () => {
       'muse',
     ]);
     expect(AUTOMATION_AGENTS).toContain('vibe');
+    expect(
+      automationRoster({ MISTRAL_API_KEY: 'k' })
+        .filter((entry) => !entry.metered)
+        .map((entry) => entry.agent.name),
+    ).toEqual(['vibe', 'muse']);
   });
 
   it('selects Vertex AI only when asked, not from a Google Cloud project alone', () => {

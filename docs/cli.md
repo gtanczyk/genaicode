@@ -406,7 +406,8 @@ a key unless you choose another with `-a`.
 Set a session budget with `--max-tokens`. `--max-cost` alone is enough for a team of Claude only,
 since only Claude Code reports its cost; with any other agent in the team add `--max-tokens`. Budgets
 count reported usage, and an agent that reports it at the end of a turn can go over before it is stopped.
-Muse and Mistral Vibe report no usage, so a budget does not limit them.
+Muse and Mistral Vibe report no usage, so a budget does not limit them: they join only when you
+name them, key or not, and the launch says so.
 
 Claude Code runs in its bare mode there (`claude --bare`), which is what keeps it off the plan
 login. It reads the `CLAUDE.md` of the task's directory, but not your user-level `CLAUDE.md`,

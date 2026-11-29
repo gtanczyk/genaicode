@@ -18,6 +18,8 @@ export type AutomationBilling = 'api' | 'plan';
 export interface AutomationAgent {
   agent: CodingAgent;
   billing: AutomationBilling;
+  /** Whether the agent reports the tokens it spends, so a session budget can stop it. */
+  metered: boolean;
 }
 
 const on = (value: string | undefined) => !!value?.trim() && !/^(0|false|no|off)$/i.test(value.trim());
@@ -31,6 +33,8 @@ interface Entry {
   name: string;
   /** What the launch needs for this agent, as text for an error. */
   needs: string;
+  /** Set on an agent that reports no token usage: a budget cannot stop it. */
+  unmetered?: true;
   /** How it would be billed in this environment, or undefined when it cannot take part. */
   billing(env: NodeJS.ProcessEnv): AutomationBilling | undefined;
   create(env: NodeJS.ProcessEnv, agentMcp: boolean): CodingAgent;
@@ -42,6 +46,7 @@ interface Entry {
  * third-party harness that prompts for the person. Codex, Copilot, OpenCode and Muse may run on
  * their own sign-in. The others are billed through a key of their own: Gemini CLI is told to use
  * it over a saved Google sign-in, and Cursor and Mistral Vibe read theirs from the environment.
+ * Mistral Vibe and Muse report no token usage, so a budget cannot stop them: they join only by name.
  */
 const ENTRIES: readonly Entry[] = [
   {
@@ -77,6 +82,7 @@ const ENTRIES: readonly Entry[] = [
   {
     name: 'vibe',
     needs: 'MISTRAL_API_KEY',
+    unmetered: true,
     billing: (env) => (set(env, 'MISTRAL_API_KEY') ? 'api' : undefined),
     create: () => vibe(),
   },
@@ -89,6 +95,7 @@ const ENTRIES: readonly Entry[] = [
   {
     name: 'muse',
     needs: 'META_API_KEY, or its Muse Code sign-in',
+    unmetered: true,
     billing: (env) => (set(env, 'META_API_KEY') ? 'api' : 'plan'),
     create: () => museLive(),
   },
@@ -101,7 +108,7 @@ export const AUTOMATION_AGENTS: readonly string[] = ENTRIES.map((entry) => entry
 export function automationRoster(env: NodeJS.ProcessEnv, agentMcp = false): AutomationAgent[] {
   return ENTRIES.flatMap((entry) => {
     const billing = entry.billing(env);
-    return billing ? [{ agent: entry.create(env, agentMcp), billing }] : [];
+    return billing ? [{ agent: entry.create(env, agentMcp), billing, metered: !entry.unmetered }] : [];
   });
 }
 
