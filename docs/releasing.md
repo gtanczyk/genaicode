@@ -1,15 +1,12 @@
 # Releasing
 
-Pushing a version tag publishes that version to npm from GitHub Actions
-([`.github/workflows/publish.yaml`](../.github/workflows/publish.yaml)).
+The release workflow reads the Unreleased section of [the changelog](CHANGELOG.md) on master
+and updates the open release PR. Automated releases stay on 3.x. Run `node scripts/release.mjs next`
+to preview the proposed version. See [the versioning policy](semver.md) for changes to stable APIs.
 
-```bash
-npm version patch   # or minor / major: bumps package.json, commits, tags vX.Y.Z
-git push --follow-tags
-```
-
-The workflow refuses a tag that does not match `package.json`, runs `npm run check`
-through `prepublishOnly`, and publishes with provenance.
+Merging the release PR updates the package version on master and starts
+[the publish workflow](../.github/workflows/publish.yaml). It runs `npm run check` through
+`prepublishOnly` and publishes to npm with provenance.
 
 ## One-time setup
 

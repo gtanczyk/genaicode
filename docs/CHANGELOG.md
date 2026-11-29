@@ -1,20 +1,21 @@
 # Changelog
 
 One short bold title per change, with optional indented details. The category decides the next
-version: **Breaking** bumps major, **Added** bumps minor, **Fixed** bumps patch, **Internal** never
-releases. A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`, or CI
-fails. Merging to master refreshes the `release` PR; merging that publishes to npm. See
+version. On the 3.x line, **Breaking** holds changes to stable public contracts for a major-release
+decision. **Added** bumps minor, **Fixed** bumps patch, and **Internal** alone never releases.
+A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`, or CI fails. Merging to master refreshes the `release` PR; merging that publishes to npm. See
 [AGENTS.md](../AGENTS.md#changelog-and-releases).
 
 ## Unreleased
 
-### Breaking
+Agent handoffs are now manual by default. If you used `sessions_send`, review the prepared message
+and send it in the destination agent. For automatic delegation, configure API billing and a session budget.
+
+### Added
 
 - **Review agent handoffs before sending them in the destination agent.** (#405)
   - The desktop and session MCP tools support manual handoffs, including older registrations with `--send`.
   - Automatic CLI packs require explicit API billing and a session budget. Settings › Team links the provider terms.
-
-### Added
 
 - **Explore thread activity over time on a rotatable map of linked conversations.** (#400)
 

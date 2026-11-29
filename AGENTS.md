@@ -47,8 +47,10 @@ scripts in `package.json`.
 - Prefix an entire library-only entry with `- lib: **Title.** (#149)`, or an individual detail
   with ` - lib:`. What's new shows the highlights, app titles and their expandable app details.
   GitHub Release notes include all public entries and details. Older one-line entries remain readable.
-- The category decides the bump: `### Breaking` major, `### Added` minor, `### Fixed` patch,
-  `### Internal` (refactors, tooling, nothing a user notices) no release. The highest one present wins.
+- Keep automated releases on 3.x. Use `### Added` for minor releases (including intentional changes
+  to app or CLI workflows), `### Fixed` for patches, and `### Internal` for changes that do not ship
+  a release. Explain any migration in the release notes. Reserve `### Breaking` for incompatible
+  changes to a [stable public contract](docs/semver.md). Those require a separate major-release decision.
 - A paragraph between `## Unreleased` and its first category opens that release's notes (the
   GitHub Release text). Use it for a major release; leave it out otherwise.
 - `release-pr.yaml` runs `scripts/release.mjs cut` on every master push that moves `docs/CHANGELOG.md`
