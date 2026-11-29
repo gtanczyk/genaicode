@@ -28,6 +28,10 @@ for await (const event of run) {
 const result = await run.result; // { status, ok, text, sessionId, usage, error, ... }
 ```
 
+When saving the result of a PR review in your application, pass `threadHistory: 'temporary'` to
+`codex().run()` or `codexLive().run()` to avoid adding a second copy in Codex. The temporary
+thread expires on exit. A request with a `resume` id uses the saved thread.
+
 | Agent            | Driver                        | Extras                                             |
 | ---------------- | ----------------------------- | -------------------------------------------------- |
 | Claude Code      | `claude()`                    | `steer()`, MCP, approvals, max turns, effort       |
@@ -210,6 +214,10 @@ to brief it again (app agents do: the briefing plus the conversation so far). `c
 switch in the transcript.
 
 ## Packs: one agent over the others
+
+In GenAIcode chats, a background worker using the Codex app server keeps its result on the task card.
+The worker's active thread moves to the Codex archive after each completed turn.
+Asking the worker for another round resumes that same thread.
 
 `pack()` turns the agents on a machine into one `CodingAgent`. The lead takes the prompt and gets
 MCP tools to hand parts of it to the other members, in parallel, and to merge what they did:

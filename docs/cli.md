@@ -50,6 +50,10 @@ npx genaicode run -a codex -C ../api --verify "npm test" "Fix the failing date t
 git diff | npx genaicode run --json -a claude -        # prompt from stdin, JSON-lines events
 ```
 
+For a PR review, `genaicode run -a codex` runs in a temporary session and prints the result.
+To keep the review and its activity visible in Codex, start the first run with `--keep-session`.
+Use `--resume <id>` for later rounds on that same thread.
+
 Assistant text goes to stdout and tool calls, edits, and the result line go to stderr.
 `--verify` runs a shell command after the agent finishes and sends its output back for up
 to `--max-repairs` more attempts (`runWithVerify`). The exit code is 0 on success, 1 when

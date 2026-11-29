@@ -36,6 +36,13 @@ export interface AgentTask {
    * previous result (`capabilities.resume`). The agent keeps its own history of that session.
    */
   resume?: string;
+  /**
+   * Codex thread behavior. A temporary turn writes no thread to disk and returns no session
+   * id. An explicit resume uses the saved thread. Live agents can put a review worker's
+   * thread in the activity archive after each turn and reopen it for the next request.
+   * Omitted uses the driver's normal history settings.
+   */
+  threadHistory?: 'temporary' | 'archive';
   /** Extra CLI arguments, inserted before the prompt. */
   extraArgs?: readonly string[];
   /** MCP servers to attach for this task (`capabilities.mcp`). */

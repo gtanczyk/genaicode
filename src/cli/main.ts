@@ -415,7 +415,8 @@ Run options:
   -m, --model <id>        Model id passed to the agent CLI
       --effort <level>    Reasoning effort, in the agent's own vocabulary
       --max-turns <n>     Turn limit, where the agent supports one
-  -r, --resume <id>       Continue the agent session with this id (printed after each run)
+  -r, --resume <id>       Continue the saved agent session with this id
+      --keep-session      Save this run in Codex so you can resume it later
       --from <id>         Continue a session of another agent: the agent gets a recap of it and
                           the transcript to read (ids: "genaicode sessions")
       --timeout <sec>     Stop the agent after this many seconds
@@ -1502,6 +1503,7 @@ async function manageTopics(
       for (const batch of batches) {
         const run = agent.run({
           prompt: topicsPrompt(batch, current),
+          threadHistory: 'temporary',
           cwd,
           env: cli.env,
           ...(model ? { model } : {}),
@@ -2214,6 +2216,7 @@ async function runTask(
   }
   const task: AgentTask = {
     prompt: handoff + prompt,
+    ...(!options.keepSession && !options.resume ? { threadHistory: 'temporary' } : {}),
     cwd,
     model: options.model,
     effort: options.effort,

@@ -1417,6 +1417,7 @@ export function pack(options: PackOptions): Pack {
         const passEffort = sub.effort && (!resumeSessionId || !sub.agent.capabilities.effortAtStart);
         const run = startRun(sub.agent, {
           prompt: workerPrompt,
+          threadHistory: 'archive',
           cwd: sub.cwd,
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
           ...(passModel ? { model: sub.model } : {}),

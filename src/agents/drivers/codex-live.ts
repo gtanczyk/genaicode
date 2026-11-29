@@ -446,6 +446,7 @@ async function driveCodex(session: LiveSession, options: CodexLiveOptions): Prom
 
   const policy = codexThreadPolicy(task, options);
   const explicit = resolvePermissions(task.permissions);
+  const temporary = task.threadHistory === 'temporary' && !task.resume;
   const startThread = () =>
     rpc.request(
       task.resume ? 'thread/resume' : 'thread/start',
@@ -453,6 +454,7 @@ async function driveCodex(session: LiveSession, options: CodexLiveOptions): Prom
         cwd: task.cwd,
         ...(task.model ? { model: task.model } : {}),
         ...(task.resume ? { threadId: task.resume, excludeTurns: true } : {}),
+        ...(temporary ? { ephemeral: true } : {}),
         ...(!task.resume || explicit.sandbox || options.sandbox ? { sandbox: policy.sandbox } : {}),
         ...(!task.resume || explicit.approval ? { approvalPolicy: policy.approvalPolicy } : {}),
       },
@@ -463,7 +465,10 @@ async function driveCodex(session: LiveSession, options: CodexLiveOptions): Prom
   try {
     thread = await startThread();
   } catch (error) {
-    if (!trustAsked && mayAskTrust && isCodexTrustError(error)) {
+    if (task.threadHistory === 'archive' && task.resume && String(error).includes('is archived')) {
+      await rpc.request('thread/unarchive', { threadId: task.resume }, timeout);
+      thread = await startThread();
+    } else if (!trustAsked && mayAskTrust && isCodexTrustError(error)) {
       if ((await askTrust()) === 'cancel') {
         return { ok: false, error: `Codex was not trusted to work in ${displayPath(task.cwd, task.env)}.` };
       }
@@ -487,7 +492,8 @@ async function driveCodex(session: LiveSession, options: CodexLiveOptions): Prom
       : undefined;
   const effectiveMode: AgentMode | undefined =
     wantedMode ?? (savedMode === 'plan' || savedMode === 'default' ? savedMode : undefined);
-  session.emit({ type: 'session', sessionId: threadId, ...(effectiveMode === 'plan' ? { mode: 'plan' } : {}) });
+  if (!temporary)
+    session.emit({ type: 'session', sessionId: threadId, ...(effectiveMode === 'plan' ? { mode: 'plan' } : {}) });
   const sendMode = task.resume
     ? (wantedMode === 'plan' && savedMode !== 'plan') || (wantedMode === 'default' && savedMode === 'plan')
     : wantedMode === 'plan';
@@ -525,7 +531,16 @@ async function driveCodex(session: LiveSession, options: CodexLiveOptions): Prom
     await rpc.request('turn/steer', { threadId, expectedTurnId: turnId, input: input(text) }, timeout);
     return 'taken';
   });
-  return finished;
+  if (task.threadHistory !== 'archive') return finished;
+  const outcome = await finished;
+  // A worker can report a completed turn before its window closes. The next follow-up
+  // uses the same thread, and the result stays on the pack's task card.
+  try {
+    await rpc.request('thread/archive', { threadId }, timeout);
+  } catch (error) {
+    session.emit({ type: 'stderr', text: `Could not archive the worker's Codex thread: ${String(error)}` });
+  }
+  return outcome;
 }
 
 function codexUsage(value: unknown): TokenUsage | undefined {
