@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { McpTool } from '../mcp-tools.js';
 import type { AgentSession, SessionState } from '../session.js';
 import type { ApprovalDecision, ApprovalRequest, CodingAgent } from '../types.js';
+import type { SessionSource } from './types.js';
 import { answerAsk, asksForSession, pendingAsks } from './answer.js';
 import { agentSessionSources, findSession, listSessions } from './index.js';
 import { sendSession, sessionRecipient, SessionSendError } from './send.js';
@@ -70,11 +71,17 @@ export class TowerInbox {
   private status?: string;
   private reading?: Promise<void>;
 
+  /**
+   * `agents` are the ones a message can be sent with. `indexed` are the stores to read, when
+   * they are more than those agents': a session of another agent is listed and named in a
+   * refusal, not reported missing.
+   */
   constructor(
     private readonly agents: readonly CodingAgent[],
     private readonly env: NodeJS.ProcessEnv,
+    indexed?: readonly SessionSource[],
   ) {
-    this.sources = agentSessionSources(agents).filter((s) => s.where === 'local');
+    this.sources = (indexed ?? agentSessionSources(agents)).filter((s) => s.where === 'local');
   }
 
   readonly proposalTool: McpTool = {
@@ -100,6 +107,10 @@ export class TowerInbox {
       const stores = source === undefined ? this.sources : this.sources.filter((s) => s.name === source);
       const found = await findSession(stores, id, { env: this.env, signal: this.lifetime.signal });
       if (!found || found.session.id !== id) throw new SessionSendError('missing');
+      if (!this.agents.some((agent) => agent.name === found.session.agent))
+        throw new Error(
+          `This tower cannot message a ${found.session.agent} session: it sends with ${this.agents.map((agent) => agent.name).join(', ') || 'no agent'}. Give the operator the text to send in ${found.session.agent} itself.`,
+        );
       const { session, cwd } = await sessionRecipient(this.agents, found.session, this.env, true);
       this.lifetime.signal.throwIfAborted();
       if (this.drafts.size >= 64) throw new Error('The tower already has 64 open message proposals.');

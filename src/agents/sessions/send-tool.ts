@@ -60,6 +60,8 @@ export interface SessionSendHandler {
  * to ("tell Codex in knights that..."). The first message to each session waits for the chat's
  * `confirm`; once the person agreed, later ones to that session go without asking while this
  * gate lives. Without a handler attached every message is refused.
+ * @deprecated genaicode's CLI and desktop app no longer let an agent message another session:
+ * the agent drafts a handoff and the person sends it. Kept for hosts built on it; goes in 4.0.
  */
 export class SessionSendGate {
   private handler?: SessionSendHandler;
@@ -169,7 +171,11 @@ const MAX_WAIT_MS = 6 * 3600_000;
 
 const MAX_TEXT = 32_000;
 
-/** `sessions_send`: the agent's half of `SessionSendGate`. Give it beside `sessionTools()`. */
+/**
+ * `sessions_send`: the agent's half of `SessionSendGate`. Give it beside `sessionTools()`.
+ * @deprecated genaicode's CLI and desktop app no longer let an agent message another session:
+ * the agent drafts a handoff and the person sends it. Kept for hosts built on it; goes in 4.0.
+ */
 export function sessionSendTool(
   agents: readonly CodingAgent[],
   gate: SessionSendGate,

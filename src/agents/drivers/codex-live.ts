@@ -33,7 +33,11 @@ import { isObject, numberField, stringField, type JsonObject } from './json.js';
 export type CodexCollaborationMode = AgentMode;
 
 export interface CodexLiveOptions {
-  /** Select a per-process OpenAI API provider using OPENAI_API_KEY instead of the saved login. */
+  /**
+   * Select a per-process OpenAI API provider instead of the saved login. The key is `OPENAI_API_KEY`
+   * (or `CODEX_API_KEY`), and `OPENAI_BASE_URL` names another endpoint. A run without a key fails
+   * before Codex starts.
+   */
   apiKeyOnly?: boolean;
   /** Executable name or path. Default `codex`. */
   command?: string;
@@ -111,13 +115,22 @@ export function codexLive(options: CodexLiveOptions = {}): CodingAgent {
   };
 }
 
+/** The variable holding the API key of an `apiKeyOnly` run, when one is set. */
+export function codexApiKeyVariable(env: NodeJS.ProcessEnv): 'OPENAI_API_KEY' | 'CODEX_API_KEY' | undefined {
+  return env.OPENAI_API_KEY?.trim() ? 'OPENAI_API_KEY' : env.CODEX_API_KEY?.trim() ? 'CODEX_API_KEY' : undefined;
+}
+
 function appServerArgs(task: AgentTask, options: CodexLiveOptions): string[] {
   const args = [...(task.extraArgs ?? [])];
   if (options.apiKeyOnly) {
-    // Only the variable name goes on the command line. A missing key fails at this provider.
+    const env = task.env ?? process.env;
+    const key = codexApiKeyVariable(env);
+    if (!key) throw new Error('Codex automation requires OPENAI_API_KEY.');
+    const url = env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1';
+    // Only the variable name goes on the command line, never the key.
     for (const setting of [
       'model_provider="genaicode_openai_api"',
-      'model_providers.genaicode_openai_api={name="OpenAI API",base_url="https://api.openai.com/v1",env_key="OPENAI_API_KEY",wire_api="responses",requires_openai_auth=false}',
+      `model_providers.genaicode_openai_api={name="OpenAI API",base_url=${JSON.stringify(url)},env_key="${key}",wire_api="responses",requires_openai_auth=false}`,
     ])
       args.push('-c', setting);
   }

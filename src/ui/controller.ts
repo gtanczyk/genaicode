@@ -165,6 +165,8 @@ export interface ChatOptions {
   /**
    * Backs the agent's `sessions_send` tool (`sessionSendTool`): the first message to each other
    * session shows as an approval, and the answer it got as a line in the chat.
+   * @deprecated The CLI and the desktop app no longer give an agent that tool: handoffs are
+   * drafted by the agent and sent by the person. Kept for hosts that built on it; goes in 4.0.
    */
   sessionSend?: SessionSendGate;
   /** Operator inbox shared with the pack's proposal tool in this tower. */

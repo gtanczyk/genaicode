@@ -44,6 +44,18 @@ function agentFor(rows: SessionInfo[] = [session], result = Promise.resolve(ok))
   } satisfies CodingAgent;
 }
 
+it('names the agent of a session the tower reads but cannot message, instead of calling it missing', async () => {
+  const other: SessionInfo = { ...session, id: 'other-1', source: 'elsewhere', agent: 'visitor' };
+  const read: SessionSource = { name: 'elsewhere', where: 'local', list: async () => [other] };
+  const agent = agentFor();
+  const inbox = new TowerInbox([agent], env, [agent.sessions, read]);
+  await expect(inbox.proposalTool.call({ id: other.id, text: 'Hello' })).rejects.toThrow(
+    'This tower cannot message a visitor session: it sends with owner.',
+  );
+  await expect(inbox.proposalTool.call({ id: 'nowhere', text: 'Hello' })).rejects.toThrow(/could not be found/);
+  inbox.close();
+});
+
 it('consumes the reviewed draft once, checks the project and activity again, and never retries a stale decision', async () => {
   const rows = [{ ...session }];
   const agent = agentFor(rows);

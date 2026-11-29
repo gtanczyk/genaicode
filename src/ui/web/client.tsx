@@ -2856,7 +2856,7 @@ function App({ selected }: { selected?: string }) {
                               : "Working in this topic's workspace. Hover the folder in the top bar or type /where to see the directory."
                             : isHome && conversation?.origin === 'project'
                               ? 'Hover the folder in the top bar or type /where to see the directory.'
-                              : 'It sees the sessions of your agents in every project, and can pass them a message.'}
+                              : 'It sees the sessions of your agents in every project, and can draft a handoff for you to send.'}
                       </div>
                       {hasSessions && (!isHome || !conversation || conversation.origin === 'home') ? (
                         <Home

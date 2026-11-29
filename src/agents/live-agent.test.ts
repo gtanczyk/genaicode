@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { startQuestionChannel } from './ask-user.js';
-import { codexLive } from './drivers/codex-live.js';
+import { codexApiKeyVariable, codexLive, prepareCodexLive } from './drivers/codex-live.js';
 import { museLive } from './drivers/muse-live.js';
 import { decideApproval, questionAnswers, reportReply, uuidv7 } from './live-agent.js';
 import type { AgentEvent, AgentRun, ApprovalRequest } from './types.js';
@@ -617,11 +617,33 @@ describe('live agents with task.permissions', () => {
 
   it('selects the API provider on both new and resumed Codex threads', async () => {
     const agent = codexLive({ command: codexBin, apiKeyOnly: true });
+    const billed = { ...env('thread-options'), OPENAI_API_KEY: 'test-key' };
     for (const resume of [undefined, 'th-1']) {
-      const result = await agent.run({ prompt: 'go', cwd: dir, resume, env: env('thread-options') }).result;
+      const result = await agent.run({ prompt: 'go', cwd: dir, resume, env: billed }).result;
       expect(result.ok).toBe(true);
       expect(JSON.parse(result.text!)).toMatchObject({ modelProvider: 'genaicode_openai_api' });
     }
+  });
+
+  it('refuses an API-billed Codex run without a key and names the key and endpoint it uses', async () => {
+    const agent = codexLive({ command: codexBin, apiKeyOnly: true });
+    const bare: NodeJS.ProcessEnv = { ...env('thread-options') };
+    delete bare.OPENAI_API_KEY;
+    delete bare.CODEX_API_KEY;
+    expect(await agent.run({ prompt: 'go', cwd: dir, env: bare }).result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('OPENAI_API_KEY'),
+    });
+    expect(codexApiKeyVariable(bare)).toBeUndefined();
+    expect(codexApiKeyVariable({ CODEX_API_KEY: 'k' })).toBe('CODEX_API_KEY');
+    const prepared = await prepareCodexLive(
+      { prompt: 'go', cwd: dir, env: { CODEX_API_KEY: 'secret-value', OPENAI_BASE_URL: 'https://gateway.test/v1' } },
+      { apiKeyOnly: true },
+    );
+    const settings = prepared.args.join(' ');
+    expect(settings).toContain('env_key="CODEX_API_KEY"');
+    expect(settings).toContain('base_url="https://gateway.test/v1"');
+    expect(settings).not.toContain('secret-value');
   });
 
   it('refuses what it cannot honor before starting', async () => {

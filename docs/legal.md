@@ -28,8 +28,35 @@ agents and `sessions approve` let commands run without a question. Turn them on 
 mistaken command can do no harm you can't undo, such as a container, a throwaway clone or a
 branch under version control. What an agent does in these modes is your responsibility.
 
-Pack mode, `sessions send` and the control tower let one agent hand work or messages to
-another. Review the changes before you merge them.
+## Handoffs and automatic delegation
+
+Providers limit what a plan login (a subscription signed in to in the agent's own CLI) may be
+used for. Using Antigravity as a worker of a third-party harness on a personal Google sign-in
+is against the [Antigravity terms](https://antigravity.google/terms)
+([Google's clarification](https://github.com/google-antigravity/antigravity-cli/issues/1542#issuecomment-6941368658)).
+Anthropic [prohibits routing requests](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+on behalf of users through their personal plan credentials. OpenAI
+[recommends API keys](https://developers.openai.com/codex/auth) for programmatic Codex workflows.
+
+So GenAIcode keeps two things apart:
+
+- **Manual handoff**, the default and all the desktop app does. An agent can read your other
+  sessions and draft a message for another agent. You review it and send it in that agent. No
+  agent starts or messages another one. The reply box on a session and `genaicode sessions send`
+  send what you typed yourself, as one turn of that session.
+- **Automatic delegation** (`--pack`, `--delegate`, and `pack()` in code), where a lead agent
+  hands tasks to others without asking you each time. The command line starts it only when you
+  ask and set a session budget. Claude Code and Antigravity take part on API billing only. Agents
+  with an API key set join a team by themselves; an agent on its own sign-in (Codex, Copilot CLI,
+  opencode, Muse) joins only when you name it. See [Work with a pack](cli.md#work-with-a-pack).
+
+Anything that can get an account suspended or run up a bill is off until you turn it on. This
+page describes how GenAIcode reads the providers' terms on the day of a release; it is not legal
+advice, and the terms can change.
+
+A library caller that builds its own `pack()`, a `--fallback` list or a script around
+`genaicode run` chooses the drivers and their credentials, and is responsible for the terms that
+apply to them. Review what delegated agents changed before you merge it.
 
 ## What GenAIcode sends over the network
 

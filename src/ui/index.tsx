@@ -4,9 +4,8 @@ import { ChatHub, type HubChat } from './hub.js';
 import { PackPool } from '../agents/pack-pool.js';
 import type { Pack } from '../agents/pack.js';
 import { scopedMcpServers, type startLocalMcpServer } from '../agents/mcp-server.js';
-import { sessionTools, SESSION_SEND_INSTRUCTIONS, MANUAL_HANDOFF_INSTRUCTIONS } from '../agents/sessions/tools.js';
+import { sessionTools, MANUAL_HANDOFF_INSTRUCTIONS } from '../agents/sessions/tools.js';
 import { memoryTools } from '../agents/sessions/memory.js';
-import { sessionSendTool } from '../agents/sessions/send-tool.js';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { render } from 'ink';
@@ -631,32 +630,18 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
     const agents = webOptions.agents.map((agent) => (agent as Partial<Pack>).forChat?.(id, pool) ?? agent);
     const sameAgent = saved && agents.some((a) => a.name === saved.session.agent);
     const previous = sameAgent ? saved.session : undefined;
-    const sessionSend = webOptions.sessionSend?.fork();
-    const sends = new AbortController();
-    const localTools =
-      sessionSend || webOptions.perChatSessionIndex
-        ? [
-            ...sessionTools(webOptions.sessionSources ?? agentSessionSources(agents), {
-              env: liveEnv,
-              onSession: (session) => session.cwd && addRoot(session.cwd),
-            }),
-            ...memoryTools({ env: liveEnv, cwd: webOptions.cwd }),
-            ...(sessionSend
-              ? [
-                  sessionSendTool(webOptions.sessionAgents ?? agents, sessionSend, {
-                    env: liveEnv,
-                    signal: sends.signal,
-                  }),
-                ]
-              : []),
-          ]
-        : undefined;
+    // Read-only: the agent finds sessions and drafts a handoff, and the person sends it.
+    const localTools = webOptions.perChatSessionIndex
+      ? [
+          ...sessionTools(webOptions.sessionSources ?? agentSessionSources(agents), {
+            env: liveEnv,
+            onSession: (session) => session.cwd && addRoot(session.cwd),
+          }),
+          ...memoryTools({ env: liveEnv, cwd: webOptions.cwd }),
+        ]
+      : undefined;
     const index = localTools
-      ? await channels.open({
-          name: 'sessions',
-          tools: localTools,
-          instructions: sessionSend ? SESSION_SEND_INSTRUCTIONS : MANUAL_HANDOFF_INSTRUCTIONS,
-        })
+      ? await channels.open({ name: 'sessions', tools: localTools, instructions: MANUAL_HANDOFF_INSTRUCTIONS })
       : undefined;
     try {
       current = createChatController({
@@ -679,7 +664,7 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
         effort: previous?.effort ?? options.effort,
         mode: previous?.mode ?? options.mode,
         resume: saved ? previous?.sessionId : id === hub.initial ? options.resume : undefined,
-        sessionSend,
+        sessionSend: undefined,
         sessionTools: localTools ?? webOptions.sessionTools,
         task: index
           ? {
@@ -775,11 +760,9 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
         });
       },
       async close() {
-        sends.abort();
         chat.stop();
         await Promise.all([
           chat.session.idle(),
-          sessionSend?.settled(),
           ...agents.map((a) => (a as Partial<Pack>).shutdown?.()),
           chatChannels.closeChannels(),
           index?.close(),

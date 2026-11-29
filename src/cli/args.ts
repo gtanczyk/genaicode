@@ -359,11 +359,12 @@ export function parseCli(argv: readonly string[]): CliCommand {
     }
     if (values.stale || values.older !== undefined)
       throw new UsageError('--stale and --older go with "sessions archive".');
-    if (values.send && positionals[0] !== 'mcp') throw new UsageError('--send goes with "sessions mcp".');
+    if (values.send && positionals[0] !== 'mcp')
+      throw new UsageError('--send is an old flag of "sessions mcp" that does nothing now.');
     if (positionals[0] === 'mcp') {
       const extra = values.cwd !== undefined || values.limit !== undefined || values.since !== undefined;
       if (positionals.length > 1 || extra || values.json || values.api || values.waiting || values.archived) {
-        throw new UsageError('Usage: genaicode sessions mcp [-a <agent>] [--cloud] [--send]');
+        throw new UsageError('Usage: genaicode sessions mcp [-a <agent>] [--cloud]');
       }
       return {
         kind: 'sessions-mcp',
@@ -518,7 +519,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
     const action = positionals[0] ?? 'status';
     const known = action === 'status' || action === 'install' || action === 'uninstall';
     if (positionals.length > 1 || !known || (values.send && action !== 'install')) {
-      throw new UsageError('Usage: genaicode mcp [status|install [--send]|uninstall] [-a <agent>]');
+      throw new UsageError('Usage: genaicode mcp [status|install|uninstall] [-a <agent>]');
     }
     return {
       kind: 'mcp',

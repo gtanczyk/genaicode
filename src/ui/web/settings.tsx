@@ -338,7 +338,13 @@ export function AgentToolsCard({ token, agents }: { token: string; agents: reado
           </div>
         ) : (
           listing?.agents.map((entry) => {
-            const state = !entry.installed ? 'Not added' : entry.current ? 'Added' : 'Added by another genaicode';
+            const state = !entry.installed
+              ? 'Not added'
+              : entry.current
+                ? 'Added'
+                : entry.send
+                  ? 'Added with the old --send flag'
+                  : 'Added by another genaicode';
             const label = !entry.installed ? 'Add' : entry.current ? 'Remove' : 'Update';
             return (
               <div key={entry.agent} className="set agent-line" data-tools-agent={entry.agent}>
@@ -346,11 +352,7 @@ export function AgentToolsCard({ token, agents }: { token: string; agents: reado
                 <span className="grow">
                   <b>{title(entry.agent)}</b>
                   <small>
-                    {[
-                      state,
-                      entry.send ? 'legacy --send · manual handoff' : undefined,
-                      entry.installed ? entry.file : undefined,
-                    ]
+                    {[state, entry.send ? 'update to remove it' : undefined, entry.installed ? entry.file : undefined]
                       .filter(Boolean)
                       .join(' · ')}
                   </small>
@@ -519,8 +521,10 @@ export function TeamSection({ token, cwd, sessions, choose }: TeamSectionProps) 
         </p>
       </div>
       <p>
-        Choose a project lead and workers for an explicitly launched CLI pack. Automatic delegation requires API billing
-        and a session budget. The roster is saved in <code>.genaicode/pack.json</code>.
+        Choose a project lead and workers for an explicitly launched CLI pack (<code>genaicode ui --pack</code>); this
+        app does not start one. A pack needs a session budget. Claude and Antigravity join it on API billing only;
+        Cursor, Gemini CLI and Mistral Vibe with their API key; Codex, Copilot, OpenCode and Muse also on their own
+        sign-in. The roster is saved in <code>.genaicode/pack.json</code>.
       </p>
       <div className="card">
         {fixed ? (

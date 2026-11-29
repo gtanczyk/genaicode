@@ -108,8 +108,13 @@ export function profileChoices(agents: readonly CodingAgent[], env: NodeJS.Proce
   }));
 }
 
-export function validateTeam(team: PackProfile, choices: readonly ProfileChoice[]): void {
+/** Says why a named agent cannot be in a team here, before the general checks. */
+export type TeamProblem = (name: string) => string | undefined;
+
+export function validateTeam(team: PackProfile, choices: readonly ProfileChoice[], problem?: TeamProblem): void {
   for (const name of [team.lead, ...team.members]) {
+    const reason = problem?.(name);
+    if (reason) throw new Error(`${reason} It is named in ${PROFILE_PATH}.`);
     const choice = choices.find((c) => c.name === name);
     if (!choice?.installed) throw new Error(`Agent "${name}" in ${PROFILE_PATH} is unknown or not installed.`);
     if (name === team.lead && !choice.canLead)
@@ -123,7 +128,12 @@ export interface ProjectTeams {
 }
 
 /** Only the standalone operator UI gets these methods, never an agent or an embedded page. */
-export function projectTeams(choices: ProfileChoice[], env: NodeJS.ProcessEnv, current?: PackProfile): ProjectTeams {
+export function projectTeams(
+  choices: ProfileChoice[],
+  env: NodeJS.ProcessEnv,
+  current?: PackProfile,
+  refuse?: TeamProblem,
+): ProjectTeams {
   const checkedRoot = async (cwd: string) => {
     if (!isExplicitPath(cwd)) throw new Error('Choose an absolute project folder or a path under ~/.');
     const folder = await fs.realpath(expandPath(cwd, env));
@@ -143,7 +153,7 @@ export function projectTeams(choices: ProfileChoice[], env: NodeJS.ProcessEnv, c
       let problem: string | undefined;
       try {
         saved = await readPackProfile(project);
-        if (saved) validateTeam(saved, choices);
+        if (saved) validateTeam(saved, choices, refuse);
       } catch (error) {
         problem = error instanceof Error ? error.message : 'Could not read the saved team.';
       }
@@ -154,7 +164,7 @@ export function projectTeams(choices: ProfileChoice[], env: NodeJS.ProcessEnv, c
     },
     async save(cwd, value) {
       const team = parsePackProfile(value);
-      validateTeam(team, choices);
+      validateTeam(team, choices, refuse);
       const root = await checkedRoot(cwd);
       const dir = (await profileDirectory(root, true))!;
       await profileFile(dir);

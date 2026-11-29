@@ -77,7 +77,7 @@ export interface WebUiOptions {
      */
     own?: boolean;
   }) => Promise<WebSessionListing>;
-  /** Run a turn in the named local session. Enabled only in the standalone tower. */
+  /** Run a turn in the named local session: the person's own reply (the Reply box), never an agent's. */
   sendPrompt?: (
     source: string,
     id: string,

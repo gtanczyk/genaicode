@@ -22,6 +22,7 @@ export const MANUAL_HANDOFF_INSTRUCTIONS =
   SESSION_TOOLS_INSTRUCTIONS +
   ' For a handoff, present an editable brief to the user with the destination, task, relevant context and open decisions. The user reviews it and sends it in the native agent. Do not start another agent or send the brief via a tool or shell.';
 
+/** @deprecated Goes with `sessionSendTool`. Use `MANUAL_HANDOFF_INSTRUCTIONS`. */
 export const SESSION_SEND_INSTRUCTIONS =
   SESSION_TOOLS_INSTRUCTIONS +
   ' When the user asks you to tell, ask or pass something to another session, send it with sessions_send.';

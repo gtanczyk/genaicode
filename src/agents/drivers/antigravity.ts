@@ -11,7 +11,12 @@ import { isObject, numberField, stringField, type JsonObject } from './json.js';
 import { isTrustedMcpTool, mcpToolServer, trustedMcpServers } from './trusted-tool.js';
 
 export interface AntigravityAgentOptions {
-  /** Explicit ACP authentication for API-billed automation, before creating or resuming a session. */
+  /**
+   * Explicit ACP authentication for API-billed automation, before creating or resuming a session.
+   * `gemini-api-key` needs `GEMINI_API_KEY`; `agent-platform` (Vertex AI) needs
+   * `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION`. A run without them, or against an `agy`
+   * that does not offer the method, fails before a session starts.
+   */
   authMethod?: 'gemini-api-key' | 'agent-platform';
   /** Executable name or path. Default `agy`. */
   command?: string;
@@ -49,12 +54,27 @@ export function antigravity(options: AntigravityAgentOptions = {}): CodingAgent 
 
 /** CLI arguments for `agy acp`. */
 export function antigravityAcpArgs(task: AgentTask, options: AntigravityAgentOptions = {}): string[] {
+  const missing = antigravityAuthMissing(options.authMethod, task.env ?? process.env);
+  if (missing) throw new Error(`Antigravity automation requires ${missing}.`);
   const permissions = resolvePermissions(task.permissions);
   exclusiveOption('antigravity', 'sandbox', options.sandbox !== undefined, 'sandbox', !!permissions.sandbox);
   if (permissions.sandbox === 'read-only')
     throw new Error("antigravity cannot run with permissions.sandbox 'read-only'.");
   const sandbox = permissions.sandbox ? permissions.sandbox === 'workspace-write' : (options.sandbox ?? true);
   return ['acp', ...(sandbox ? ['--sandbox'] : []), ...(task.extraArgs ?? [])];
+}
+
+/** What the environment lacks for an explicit `authMethod`, as text for an error. */
+export function antigravityAuthMissing(
+  method: AntigravityAgentOptions['authMethod'],
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (method === 'gemini-api-key') return env.GEMINI_API_KEY?.trim() ? undefined : 'GEMINI_API_KEY';
+  if (method === 'agent-platform')
+    return env.GOOGLE_CLOUD_PROJECT?.trim() && env.GOOGLE_CLOUD_LOCATION?.trim()
+      ? undefined
+      : 'GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION';
+  return undefined;
 }
 
 /** Formats `task.mcpServers` for `agy acp` `session/new` and `session/resume`. */
@@ -141,9 +161,22 @@ async function driveAntigravity(session: LiveSession, options: AntigravityAgentO
     return { outcome: { outcome: 'cancelled' } };
   });
 
-  await rpc.request('initialize', { protocolVersion: 1, clientInfo: { name: 'genaicode', version: '2' } }, timeout);
+  const hello = await rpc.request(
+    'initialize',
+    { protocolVersion: 1, clientInfo: { name: 'genaicode', version: '2' } },
+    timeout,
+  );
 
-  if (options.authMethod) await rpc.request('authenticate', { methodId: options.authMethod }, timeout);
+  if (options.authMethod) {
+    // An agent that lists its methods and leaves this one out would fall back to its saved login.
+    const offered = isObject(hello) && Array.isArray(hello.authMethods) ? hello.authMethods : undefined;
+    const ids = offered?.flatMap((method) => (isObject(method) ? (stringField(method, 'id') ?? []) : []));
+    if (ids && !ids.includes(options.authMethod))
+      throw new Error(
+        `This Antigravity does not offer the "${options.authMethod}" sign-in for API billing (it offers: ${ids.join(', ') || 'none'}).`,
+      );
+    await rpc.request('authenticate', { methodId: options.authMethod }, timeout);
+  }
   const mcpServers = antigravityMcpServers(task.mcpServers ?? []);
   const created = task.resume
     ? await rpc.request('session/resume', { sessionId: task.resume, cwd: task.cwd, mcpServers }, timeout)

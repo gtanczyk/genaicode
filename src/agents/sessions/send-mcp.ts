@@ -27,6 +27,8 @@ function canAsk(context: McpCallContext | undefined): boolean {
  * elicitation): the recipient and the exact text, to accept or decline. A client that cannot ask
  * gets nothing sent. The other session's answer comes back as an MCP task where the client takes
  * tasks, so the agent goes on working meanwhile; otherwise the call waits for it a while.
+ * @deprecated genaicode's CLI and desktop app no longer let an agent message another session:
+ * the agent drafts a handoff and the person sends it. Kept for hosts built on it; goes in 4.0.
  */
 export function sessionSendMcpTool(agents: readonly CodingAgent[], options: SessionSendToolOptions = {}): McpTool {
   const gate = new SessionSendGate();

@@ -105,7 +105,7 @@ export type { CodexCloudOptions, GitHubCloudOptions, RunCommand } from './cloud.
 export { sessionSendMcpTool } from './send-mcp.js';
 export { agentMemoryFiles, memoryTools } from './memory.js';
 export type { AgentMemoryFile, AgentMemoryOptions } from './memory.js';
-export { serveMcpStdio, SESSION_TOOLS_INSTRUCTIONS, sessionTools } from './tools.js';
+export { MANUAL_HANDOFF_INSTRUCTIONS, serveMcpStdio, SESSION_TOOLS_INSTRUCTIONS, sessionTools } from './tools.js';
 export { formatSessionUpdate, SessionSendGate, sessionSendTool } from './send-tool.js';
 export type {
   SessionSendHandler,
