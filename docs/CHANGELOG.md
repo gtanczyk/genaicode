@@ -8,6 +8,8 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+## 3.9.0 — 2026-11-29
+
 Agent handoffs are now manual by default. If you used `sessions_send`, review the prepared message
 and send it in the destination agent. Automatic delegation is opt-in: it needs a session budget, and each
 agent joins on an API key you set or, where its provider allows that, on its own sign-in when you name it.
@@ -15,7 +17,6 @@ agent joins on an API key you set or, where its provider allows that, on its own
 ### Added
 
 - **Automatic delegation runs an agent on its own sign-in only when you name it on the command line.** (#408)
-
   - A team in `.genaicode/pack.json` no longer counts as naming an agent: `--pack` stops and shows the command that confirms the team, and `--delegate` leaves such agents out and says so.
   - `--delegate --restore` no longer resumes a chat that ran on an agent's own sign-in unless you name the agent with `-a`.
   - Gemini CLI in a pack stops before it starts when the system settings enforce another sign-in, instead of replacing an administrator's choice.
@@ -23,9 +24,7 @@ agent joins on an API key you set or, where its provider allows that, on its own
   - Antigravity on your Google sign-in gets your prompt as you wrote it: no recap after an agent switch and no reminder about tools. It starts without the earlier conversation.
   - lib: `capabilities.verbatimPrompt` tells a session to leave an agent's prompt alone; `antigravity()` sets it without `authMethod`.
   - The docs describe a budget as a threshold on reported usage, and say how an agent signs in rather than who is charged.
-
 - **Choose which agents join an automatic pack, on an API key or their own sign-in.** (#407)
-
   - A pack nobody named takes the agents with an API key set. Codex, Copilot CLI, opencode and Muse also run on their own sign-in when you name them in `--pack` or `-a`. Claude Code and Antigravity join on API billing only.
   - Cursor (`CURSOR_API_KEY`), Gemini CLI (`GEMINI_API_KEY`) and Mistral Vibe (`MISTRAL_API_KEY`) join with their key. Vertex AI needs `GOOGLE_GENAI_USE_VERTEXAI=true`; a Google Cloud project alone no longer selects it.
   - Mistral Vibe and Muse report no token usage, so the budget cannot stop them: they join only when you name them, with a warning.
@@ -36,27 +35,19 @@ agent joins on an API key you set or, where its provider allows that, on its own
   - The tower lists waiting sessions of every agent and says which agent's session it cannot message.
   - lib: `claudeApiBilling`, `codexApiKeyVariable`, `antigravityAuthMissing`, `gemini({ authType })`, `geminiAuthMissing` and `MANUAL_HANDOFF_INSTRUCTIONS` are exported.
   - lib: Removed from `genaicode/agents`: `sessionSendTool`, `SessionSendGate`, `sessionSendMcpTool`, `formatSessionUpdate`, the `SessionSend*` types and `installMcp({ send })`. Removed from `genaicode/react`: `ChatSessionRelay`, a notice's `relay` card and the `.gc-relay*` classes. Hand the agent `sessionTools()` with `MANUAL_HANDOFF_INSTRUCTIONS` instead.
-
 - **Review agent handoffs before sending them in the destination agent.** (#405)
-
   - The desktop and session MCP tools support manual handoffs, including older registrations with `--send`.
   - Automatic CLI packs require explicit API billing and a session budget. Settings › Team links the provider terms.
-
 - **Explore thread activity over time on a rotatable map of linked conversations.** (#400)
-
 - **Explore agent activity and connected threads from All sessions.** (#399)
-
 - **Check agent quotas over MCP and approve a substitute worker in Needs you.** (#398)
 
 ### Fixed
 
 - **Keep one-off tasks and completed PR reviews out of the active Codex list.** (#404)
-
   - Use `--keep-session` when creating a new Codex task with `run` to retain it for a future review.
   - The agent in a local Codex review task can resume its archived thread for the next round.
-
 - **See more threads below the compact activity radar header.** (#403)
-
 - **Read full plan windows and connection status in the branded sidebar footer.** (#396)
 
 ## 3.8.0 — 2026-11-27
