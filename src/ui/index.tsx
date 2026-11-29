@@ -664,7 +664,6 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
         effort: previous?.effort ?? options.effort,
         mode: previous?.mode ?? options.mode,
         resume: saved ? previous?.sessionId : id === hub.initial ? options.resume : undefined,
-        sessionSend: undefined,
         sessionTools: localTools ?? webOptions.sessionTools,
         task: index
           ? {

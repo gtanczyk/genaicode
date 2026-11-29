@@ -22,8 +22,6 @@ export interface McpInstallOptions {
   env?: NodeJS.ProcessEnv;
   /** The program and arguments the agent starts: default this genaicode's `cli.js sessions mcp`. */
   server?: { command: string; args: readonly string[] };
-  /** @deprecated Writes the legacy `--send` flag, which `sessions mcp` accepts and ignores. */
-  send?: boolean;
   /** The agent's own CLI, when it is not on PATH under the agent's name. */
   cli?: string;
   /** Runs an agent's CLI (`claude mcp add ...`). Default: `execFile`, with `env`. */
@@ -216,7 +214,7 @@ function runner(options: McpInstallOptions): (command: string, args: readonly st
 export async function installMcp(agent: McpInstallAgent, options: McpInstallOptions = {}): Promise<McpInstallStatus> {
   const file = mcpConfigFile(agent, options.env);
   const base = options.server ?? defaultServer();
-  const server = { command: base.command, args: [...base.args, ...(options.send ? [SEND_FLAG] : [])] };
+  const server = { command: base.command, args: [...base.args] };
   if (BY_CLI.includes(agent)) {
     const run = runner(options);
     // Claude Code refuses a name it already has; Codex replaces it.

@@ -40,7 +40,7 @@ import {
   type WorkTask,
 } from '../../react/work.js';
 import { submitAction } from '../../react/format.js';
-import { extractLocalImagePaths, isPathWithin, resolveFilePath, type FilePosition } from '../../react/markdown.js';
+import { extractLocalImagePaths, type FilePosition } from '../../react/markdown.js';
 import type { SessionInfo } from '../../agents/sessions/group.js';
 import type { SessionTurn } from '../../agents/session.js';
 import type { Artifact, RateLimit } from '../../agents/types.js';
@@ -571,11 +571,7 @@ function useBark(view: ChatView | undefined) {
     if (!view) return;
     const before = seen.current;
     seen.current = view;
-    if (
-      before?.conversation?.id !== view.conversation?.id ||
-      !needsAttention(before?.session, view.session, before?.notices, view.notices)
-    )
-      return;
+    if (before?.conversation?.id !== view.conversation?.id || !needsAttention(before?.session, view.session)) return;
     ring();
   }, [view]);
   return ring;
@@ -589,7 +585,7 @@ interface CachedImage {
   resolvedAt: number;
 }
 
-/** Resolve local image paths referenced in agent and relay replies to short-lived capability URLs. */
+/** Resolve local image paths referenced in agent replies to short-lived capability URLs. */
 /** Built outside the component, so the resolver holds the images and nothing else of that render's view. */
 function imageResolver(images: Record<string, string>) {
   return (path: string) => images[path];
@@ -653,24 +649,9 @@ function useLocalImages(
         }
       }
     }
-    for (const notice of notices ?? []) {
-      const relay = notice.relay;
-      if (relay?.status !== 'answered' || !relay.reply || !relay.reply.includes('![')) continue;
-      for (const rawPath of extractLocalImagePaths(relay.reply)) {
-        const path = relay.cwd ? resolveFilePath(rawPath, relay.cwd) : rawPath;
-        const allowed = (relay.cwd && isPathWithin(path, relay.cwd)) || (cwd && isPathWithin(path, cwd));
-        if (allowed && !found.includes(path)) found.push(path);
-      }
-    }
     return found.join('\n');
   }, [turns, notices, enabled, scopeKey]);
-  const rootKey = useMemo(() => {
-    const settled = (notices ?? [])
-      .filter((notice) => notice.relay?.status === 'answered' || notice.relay?.status === 'failed')
-      .map((notice) => notice.id)
-      .join(',');
-    return `${turns?.length ?? 0}:${settled}`;
-  }, [turns?.length, notices]);
+  const rootKey = `${turns?.length ?? 0}`;
 
   // Refresh expired image capabilities proactively when returning to the tab or when their TTL elapses.
   useEffect(() => {
@@ -725,7 +706,7 @@ function useLocalImages(
     const epoch = scopeEpochRef.current;
     const currentMap = cacheRef.current.scope === scopeKey ? cacheRef.current.map : {};
     const now = Date.now();
-    // New turns or settled relays may have opened new session roots: retry previously unresolved paths.
+    // New turns may have opened new session roots: retry previously unresolved paths.
     if (rootKey !== checkedRootKey.current) {
       checkedRootKey.current = rootKey;
       for (const path of [...attempted.current]) {

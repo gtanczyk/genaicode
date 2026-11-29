@@ -13,7 +13,6 @@
  */
 export { AgentChat, artifactSubmission } from './react/agent-chat.js';
 export type { AgentChatProps, ChatCompletion, ChatNotice } from './react/agent-chat.js';
-export type { ChatSessionRelay } from './react/session-relay.js';
 export { ArtifactPanel } from './react/artifact-panel.js';
 export type { ArtifactPanelProps } from './react/artifact-panel.js';
 export { matchesAccept } from './react/attachments.js';

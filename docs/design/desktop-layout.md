@@ -307,7 +307,6 @@ Every control of the window today, and where it goes.
 | Task actions (Steer, Stop, Show diff, Merge, Discard, Review, Run tests) | Task detail; Approve/Deny, Merge, Retry also on rows and groups                  |
 | Task meta (model, effort, directory, `mcpServers`), review notes, tests  | Task detail                                                                      |
 | Approval and question cards of the lead's turn                           | Stay inline in the chat                                                          |
-| Messages relayed to other sessions                                       | Stay inline in the chat                                                          |
 | Composer quota chip                                                      | Sidebar bottom, every team agent; Settings › Usage; under the composer above 80% |
 | Agent picker, model field, effort select                                 | Composer agent chip popover                                                      |
 | `/fallback` (command only today)                                         | Agent chip popover, and still a command                                          |

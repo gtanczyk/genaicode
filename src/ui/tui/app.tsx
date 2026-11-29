@@ -16,8 +16,6 @@ type StaticItem =
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
-const isLiveRelay = (notice: Notice) => notice.relay?.status === 'queued' || notice.relay?.status === 'working';
-
 /** Split the transcript into what is final (printed once, scrolls away) and what is still live. */
 export function splitTranscript(view: ChatView): { done: StaticItem[]; live: SessionTurn[]; pending: Notice[] } {
   const { turns } = view.session;
@@ -32,16 +30,14 @@ export function splitTranscript(view: ChatView): { done: StaticItem[]; live: Ses
   }
   const done: StaticItem[] = [{ key: 'header', kind: 'header' }];
   const notices = [...view.notices];
-  const held: Notice[] = [];
   for (let k = 0; k <= finished; k += 1) {
     while (notices.length && notices[0].afterTurn <= k) {
       const notice = notices.shift()!;
-      if (isLiveRelay(notice)) held.push(notice);
-      else done.push({ key: `n${notice.id}`, kind: 'notice', notice });
+      done.push({ key: `n${notice.id}`, kind: 'notice', notice });
     }
     if (k < finished) done.push({ key: `t${turns[k].id}`, kind: 'turn', turn: turns[k] });
   }
-  return { done, live: turns.slice(finished), pending: [...held, ...notices] };
+  return { done, live: turns.slice(finished), pending: notices };
 }
 
 /** Visible slice of the draft around the cursor, for one terminal row. */
@@ -120,8 +116,8 @@ export function ChatApp({
     setView(current);
     let seen = current;
     return controller.subscribe((next) => {
-      // The terminal's bark: ring the bell when an approval waits, a turn finishes, or a relay settles.
-      if (next.bark && needsAttention(seen.session, next.session, seen.notices, next.notices)) stdout.write('\x07');
+      // The terminal's bark: ring the bell when an approval waits, or a turn finishes.
+      if (next.bark && needsAttention(seen.session, next.session)) stdout.write('\x07');
       // `/clear`: what the terminal already printed goes too, and the header prints again.
       if (seen.session.turns.length && !next.session.turns.length) {
         if (stdout.isTTY) stdout.write('\x1b[2J\x1b[3J\x1b[H');
@@ -132,12 +128,11 @@ export function ChatApp({
     });
   }, [controller, stdout]);
   const running = view.session.status === 'running';
-  const relayWorking = view.notices.some((notice) => notice.relay?.status === 'working');
   useEffect(() => {
-    if (!running && !relayWorking) return;
+    if (!running) return;
     const timer = setInterval(() => setNow(Date.now()), 120);
     return () => clearInterval(timer);
-  }, [running, relayWorking]);
+  }, [running]);
 
   const quit = () => {
     if (canQuit && !canQuit()) return;
@@ -376,7 +371,7 @@ export function ChatApp({
           />
         ))}
         {pending.map((notice) => (
-          <NoticeView key={notice.id} notice={notice} now={now} />
+          <NoticeView key={notice.id} notice={notice} />
         ))}
         {currentTask ? (
           <PackInspector current={currentTask} tasks={tasks} controller={controller} select={selectTask} rows={rows} />

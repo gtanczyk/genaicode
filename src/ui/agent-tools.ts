@@ -9,7 +9,7 @@ export interface AgentToolsEntry {
   installed: boolean;
   /** Whether it starts the command this genaicode would register. */
   current: boolean;
-  /** Whether it also serves `sessions_send`. */
+  /** Whether it carries the legacy `--send` flag, which the server ignores. */
   send: boolean;
   /** The agent's file its user-level MCP servers are declared in. */
   file: string;

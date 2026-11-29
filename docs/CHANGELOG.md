@@ -23,7 +23,8 @@ agent joins on an API key you set or, where its provider allows that, on its own
   - Claude Code in a pack reads the project's `CLAUDE.md` again, and can bill through Bedrock, Vertex or Foundry. Codex takes `CODEX_API_KEY` and `OPENAI_BASE_URL`.
   - Settings › Agents offers **Update** for session tools registered with the old `--send` flag.
   - The tower lists waiting sessions of every agent and says which agent's session it cannot message.
-  - lib: `claudeApiBilling`, `codexApiKeyVariable`, `antigravityAuthMissing`, `gemini({ authType })`, `geminiAuthMissing` and `MANUAL_HANDOFF_INSTRUCTIONS` are exported. `sessionSendTool`, `SessionSendGate`, `sessionSendMcpTool` and `SESSION_SEND_INSTRUCTIONS` are deprecated.
+  - lib: `claudeApiBilling`, `codexApiKeyVariable`, `antigravityAuthMissing`, `gemini({ authType })`, `geminiAuthMissing` and `MANUAL_HANDOFF_INSTRUCTIONS` are exported.
+  - lib: Removed from `genaicode/agents`: `sessionSendTool`, `SessionSendGate`, `sessionSendMcpTool`, `formatSessionUpdate`, the `SessionSend*` types and `installMcp({ send })`. Removed from `genaicode/react`: `ChatSessionRelay`, a notice's `relay` card and the `.gc-relay*` classes. Hand the agent `sessionTools()` with `MANUAL_HANDOFF_INSTRUCTIONS` instead.
 
 - **Review agent handoffs before sending them in the destination agent.** (#405)
 
