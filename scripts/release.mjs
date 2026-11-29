@@ -40,6 +40,11 @@ export function nextVersion(current, section) {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(current);
   if (!m) throw new Error(`package.json version "${current}" is not x.y.z`);
   let [major, minor, patch] = m.slice(1).map(Number);
+  if (major === 3 && kind === 'major') {
+    throw new Error(
+      'Automated releases stay on 3.x. A Breaking change to a stable public contract requires a separate major-release decision.',
+    );
+  }
   const effective = kind === 'major' && major === 0 ? 'minor' : kind;
   if (effective === 'major') [major, minor, patch] = [major + 1, 0, 0];
   else if (effective === 'minor') [minor, patch] = [minor + 1, 0];
@@ -119,6 +124,13 @@ function check(files, base) {
   parsed.errors.push(...titleErrors(parsed));
   if (parsed.errors.length) {
     console.error(`${CHANGELOG} is malformed:\n${parsed.errors.map((e) => `  ${e}`).join('\n')}`);
+    return 1;
+  }
+  // Catch a held major during PR validation, before the release workflow can refresh release/next.
+  try {
+    nextVersion(packageVersion(), unreleased(parsed));
+  } catch (error) {
+    console.error(error.message);
     return 1;
   }
   const newest = latest(parsed);

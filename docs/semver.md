@@ -1,10 +1,13 @@
 # Semver and extension contracts
 
-GenAIcode 2.x follows semantic versioning for the published TypeScript API.
+GenAIcode 3.x follows semantic versioning for the stable TypeScript API. Automated releases stay
+on 3.x. App and CLI workflows can change in a minor release, with migration instructions in the
+changelog. An incompatible change to a stable public contract holds the release for a separate
+decision about a new major version.
 
 ## Public contracts (semver-stable)
 
-These are covered by minor/patch compatibility within 2.x:
+These are covered by minor/patch compatibility within 3.x:
 
 - `genaicode()` client, immutable request builders, and conversation chains
 - `PromptItem`, `GenerationRequest`, `GenerationResult`, `StreamEvent`

@@ -10,7 +10,7 @@ export default defineConfig({
           name: 'unit',
           // Agent runs in tests keep no plan limits in the home of whoever runs them.
           env: { GENAICODE_LIMITS: 'off' },
-          include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+          include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/*.test.mjs'],
           exclude: ['src/**/*.e2e.test.ts', 'src/**/*.browser.test.ts', 'src/desktop/**'],
         },
       },
