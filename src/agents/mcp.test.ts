@@ -6,7 +6,7 @@ import { antigravityMcpServers } from './drivers/antigravity.js';
 import { claude, claudeArgs, claudeMcpConfig } from './drivers/claude.js';
 import { codex, codexMcpOverrides } from './drivers/codex.js';
 import { cursor, cursorMcpConfig } from './drivers/cursor.js';
-import { gemini, geminiMcpConfig } from './drivers/gemini.js';
+import { gemini, geminiAuthMissing, geminiMcpConfig } from './drivers/gemini.js';
 import { muse } from './drivers/muse.js';
 import { museMcpOverrides } from './drivers/muse-mcp.js';
 import { opencode } from './drivers/opencode.js';
@@ -280,6 +280,40 @@ describe('MCP servers', () => {
     }).result;
     expect(failed).toMatchObject({ status: 'failed', ok: false, exitCode: null });
     expect(failed.error).toMatch(/Existing Gemini system settings/);
+  });
+
+  it('selects and enforces API authentication for gemini over a saved sign-in', async () => {
+    const existing = join(dir, 'signed-in-gemini-settings.json');
+    writeFileSync(existing, JSON.stringify({ theme: 'dark', security: { auth: { selectedType: 'oauth-personal' } } }));
+    const env: NodeJS.ProcessEnv = { ...process.env, GEMINI_CLI_SYSTEM_SETTINGS_PATH: existing };
+    for (const key of ['GEMINI_API_KEY', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION']) delete env[key];
+    const task = { prompt: 'p', cwd: dir };
+    const keyed = await gemini({ command: bin, authType: 'gemini-api-key' }).run({
+      ...task,
+      env: { ...env, GEMINI_API_KEY: 'test-key' },
+    }).result;
+    const report = JSON.parse(keyed.text!);
+    expect(report.geminiMode).toBe('600');
+    expect(report.geminiConfig).toMatchObject({
+      theme: 'dark',
+      security: { auth: { selectedType: 'gemini-api-key', enforcedType: 'gemini-api-key' } },
+      selectedAuthType: 'gemini-api-key',
+    });
+    expect(JSON.stringify(report.geminiConfig)).not.toContain('test-key');
+    expect(existsSync(report.geminiFile)).toBe(false);
+    // Without the key nothing starts, so the saved sign-in is never what runs.
+    expect(await gemini({ command: bin, authType: 'gemini-api-key' }).run({ ...task, env }).result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('GEMINI_API_KEY'),
+    });
+    expect(await gemini({ command: bin, authType: 'vertex-ai' }).run({ ...task, env }).result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('GOOGLE_CLOUD_PROJECT'),
+    });
+    expect(geminiAuthMissing('vertex-ai', { GOOGLE_CLOUD_PROJECT: 'p', GOOGLE_CLOUD_LOCATION: 'l' })).toBeUndefined();
+    // No authType: the user's settings are left alone.
+    const plain = await gemini({ command: bin }).run({ ...task, env }).result;
+    expect(JSON.parse(plain.text!).geminiFile).toBe(existing);
   });
 
   it('hands cursor a private temporary --plugin-dir and removes it afterwards', async () => {

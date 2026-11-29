@@ -18,11 +18,12 @@ agent joins on an API key you set or, where its provider allows that, on its own
 
   - A pack nobody named takes the agents with an API key set. Codex, Copilot CLI, opencode and Muse also run on their own sign-in when you name them in `--pack`, `-a` or `.genaicode/pack.json`. Claude Code and Antigravity join on API billing only.
   - Cursor (`CURSOR_API_KEY`), Gemini CLI (`GEMINI_API_KEY`) and Mistral Vibe (`MISTRAL_API_KEY`) join with their key. Vertex AI needs `GOOGLE_GENAI_USE_VERTEXAI=true`; a Google Cloud project alone no longer selects it.
+  - Gemini CLI in a pack uses its key over a saved Google sign-in, and `--delegate` starts the chat on an agent billed through a key.
   - Naming an agent that cannot take part says what it needs. `--max-cost` without `--max-tokens` names the agent that needs a token budget.
   - Claude Code in a pack reads the project's `CLAUDE.md` again, and can bill through Bedrock, Vertex or Foundry. Codex takes `CODEX_API_KEY` and `OPENAI_BASE_URL`.
   - Settings › Agents offers **Update** for session tools registered with the old `--send` flag.
   - The tower lists waiting sessions of every agent and says which agent's session it cannot message.
-  - lib: `claudeApiBilling`, `codexApiKeyVariable`, `antigravityAuthMissing` and `MANUAL_HANDOFF_INSTRUCTIONS` are exported. `sessionSendTool`, `SessionSendGate`, `sessionSendMcpTool` and `SESSION_SEND_INSTRUCTIONS` are deprecated.
+  - lib: `claudeApiBilling`, `codexApiKeyVariable`, `antigravityAuthMissing`, `gemini({ authType })`, `geminiAuthMissing` and `MANUAL_HANDOFF_INSTRUCTIONS` are exported. `sessionSendTool`, `SessionSendGate`, `sessionSendMcpTool` and `SESSION_SEND_INSTRUCTIONS` are deprecated.
 
 - **Review agent handoffs before sending them in the destination agent.** (#405)
 

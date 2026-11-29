@@ -40,7 +40,8 @@ interface Entry {
  * The agents automatic delegation can run, in the order a team is assembled. Claude Code and
  * Antigravity take part on API billing only: their providers' terms keep a plan sign-in out of a
  * third-party harness that prompts for the person. Codex, Copilot, OpenCode and Muse may run on
- * their own sign-in. The others are billed through a key of their own.
+ * their own sign-in. The others are billed through a key of their own: Gemini CLI is told to use
+ * it over a saved Google sign-in, and Cursor and Mistral Vibe read theirs from the environment.
  */
 const ENTRIES: readonly Entry[] = [
   {
@@ -70,7 +71,7 @@ const ENTRIES: readonly Entry[] = [
     name: 'gemini',
     needs: 'GEMINI_API_KEY (or GOOGLE_GENAI_USE_VERTEXAI=true with GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION)',
     billing: (env) => (set(env, 'GEMINI_API_KEY') || vertex(env) ? 'api' : undefined),
-    create: () => gemini(),
+    create: (env) => gemini({ authType: vertex(env) ? 'vertex-ai' : 'gemini-api-key' }),
   },
   { name: 'opencode', needs: 'its own provider credentials', billing: () => 'plan', create: () => opencode() },
   {

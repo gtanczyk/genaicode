@@ -398,9 +398,10 @@ A bare `--pack` with no saved team takes only the agents whose key is set. An ag
 sign-in joins when you name it, in `--pack lead:members`, with `-a` or in `.genaicode/pack.json`:
 naming it is how you opt in. Naming an agent that cannot take part stops the launch with what it
 needs. A Google Cloud project alone does not select Vertex AI, since many shells export one for
-other tools. With a key set, Claude Code, Codex and Antigravity are told to use it and leave the
-sign-in alone; for Cursor, Gemini CLI, Mistral Vibe and Muse genaicode checks that the key is set
-and the agent's own CLI picks it up.
+other tools. With a key set, Claude Code, Codex, Antigravity and Gemini CLI are told to use it
+and leave the sign-in alone; for Cursor, Mistral Vibe and Muse genaicode checks that the key is
+set and the agent's own CLI picks it up. `--delegate` starts the chat on an agent billed through
+a key unless you choose another with `-a`.
 
 Set a session budget with `--max-tokens`. `--max-cost` alone is enough for a team of Claude only,
 since only Claude Code reports its cost; with any other agent in the team add `--max-tokens`. Budgets

@@ -281,6 +281,23 @@ describe('parseCli', () => {
     expect(await main(billed.cli)).toBe(EXIT_OK);
     expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'claude', 'codex']);
 
+    // --delegate starts on an agent billed through a key, not on the first installed sign-in.
+    const both = pathWith('codex', 'cursor-agent');
+    const delegate = ['ui', '--delegate', ...tokens];
+    const started = environment({ argv: delegate, env: { PATH: both, CURSOR_API_KEY: 'test-key' }, loadUi });
+    expect(await main(started.cli)).toBe(EXIT_OK);
+    expect(launch!.agent).toBe('cursor');
+    const chosen = environment({
+      argv: [...delegate, '-a', 'codex'],
+      env: { PATH: both, CURSOR_API_KEY: 'test-key' },
+      loadUi,
+    });
+    expect(await main(chosen.cli)).toBe(EXIT_OK);
+    expect(launch!.agent).toBe('codex');
+    expect(await refused(delegate, { PATH: pathWith('codex'), CURSOR_API_KEY: 'test-key' })).toContain(
+      'Choose the agent with -a',
+    );
+
     // A saved team that names an agent without its key says so, and where the name comes from.
     const project = mkdtempSync(join(tmpdir(), 'genaicode-team-'));
     dirs.push(project);

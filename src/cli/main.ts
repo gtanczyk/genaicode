@@ -1055,6 +1055,17 @@ async function runUi(
       return EXIT_USAGE;
     }
   }
+  if (options.delegate && !initial) {
+    // Nobody chose an agent: the chat starts on one billed through a key, never on a sign-in.
+    const start = detectAgents(agents, cli.env).find(({ agent, path }) => path && unprompted.has(agent.name));
+    if (!start) {
+      cli.stderr.write(
+        `No installed agent on API billing can start --delegate (${[...unprompted].join(', ')}). Choose the agent with -a.\n`,
+      );
+      return EXIT_USAGE;
+    }
+    initial = start.agent.name;
+  }
   const ui = await (cli.loadUi ?? loadBundledUi)();
   // `--sessions`: the index of every agent's sessions, as tools of the agent in this chat.
   // Session discovery and handoff drafts do not dispatch another turn.

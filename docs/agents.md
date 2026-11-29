@@ -909,7 +909,7 @@ inserted before the prompt for flags that have no portable field.
 The agent uses whatever login it already has. For example, Claude Code bills an API key if
 `ANTHROPIC_API_KEY` is set in `task.env`. Pass an explicit `env` when that matters.
 
-Three drivers can be told to use API billing and never the saved login, which is what automatic
+Four drivers can be told to use API billing and never the saved login, which is what automatic
 delegation should run on:
 
 - `claude({ apiKeyOnly: true })` starts `claude --bare`: `ANTHROPIC_API_KEY`, or Bedrock, Vertex
@@ -919,6 +919,8 @@ delegation should run on:
   `OPENAI_API_KEY` (or `CODEX_API_KEY`) and the endpoint in `OPENAI_BASE_URL`.
 - `antigravity({ authMethod })` signs in over ACP with `'gemini-api-key'` (`GEMINI_API_KEY`) or
   `'agent-platform'` (Vertex AI: `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`).
+- `gemini({ authType })` selects and enforces `'gemini-api-key'` or `'vertex-ai'` in a private
+  system settings file for the run, which wins over a Google sign-in saved in the user's settings.
 
 Each fails before the agent starts when its credentials are missing, and Antigravity also when
 the installed `agy` does not offer the method.

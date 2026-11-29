@@ -296,6 +296,7 @@ export {
   createGeminiParser,
   gemini,
   geminiArgs,
+  geminiAuthMissing,
   geminiMcpConfig,
   geminiPermissionFlags,
 } from './agents/drivers/gemini.js';
