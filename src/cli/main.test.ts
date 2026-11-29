@@ -199,9 +199,11 @@ describe('parseCli', () => {
     expect(launch).toMatchObject({ agent: 'keyed' });
     expect(launch!.continueFrom).toBeUndefined();
     expect(fresh.err).toContain('Add -a signed');
+    expect(launch!.restoreAgents).toEqual(['keyed']);
     // Named, it continues.
     expect((await run('--delegate', '--restore', '-a', 'signed')).code).toBe(EXIT_OK);
     expect(launch).toMatchObject({ agent: 'signed', continueFrom: 's-last' });
+    expect(launch!.restoreAgents).toEqual(['keyed', 'signed']);
 
     // A team file in the project is not the person naming an agent.
     mkdirSync(join(work, '.genaicode'));

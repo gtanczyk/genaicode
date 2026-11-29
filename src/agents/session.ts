@@ -893,7 +893,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       did.push(
         `It already showed the user these artifacts (publish_artifact with the same name replaces one):\n${shown.join('\n')}`,
       );
-      if (handoffOn) {
+      if (handoffOn && !next.capabilities.verbatimPrompt) {
         try {
           const file = writeHandoff(state.cwd, handoffDir, next.name, [failed], readArtifact);
           did.push(`What it did before stopping, with the content of those artifacts, is in \`${file}\`.`);
@@ -913,7 +913,11 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       ? `\n\nWhile ${agent.name} worked on it, the user added:\n${steered.map((text) => `- ${text}`).join('\n')}`
       : undefined;
     retryPrompt = undefined;
-    if (options.failoverPrompt) {
+    if (next.capabilities.verbatimPrompt) {
+      // It gets the person's prompt again, as they wrote it.
+      takeover = undefined;
+      steeredBefore = undefined;
+    } else if (options.failoverPrompt) {
       const earlier = state.turns.filter(
         (turn) => turn.id < turnId && turn.result && turn.entries.at(-1)?.kind !== 'failover',
       );

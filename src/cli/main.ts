@@ -171,6 +171,8 @@ export interface UiLaunch {
   setInterruptGuard?(guard?: () => boolean): void;
   maxChats?: number;
   restoreChats?: boolean;
+  /** With `restoreChats`: the agents a saved chat may come back on. Default: any of `agents`. */
+  restoreAgents?: readonly string[];
   agents: readonly CodingAgent[];
   /** Every driver available to the Sessions view, including those outside the chat's MCP filter. */
   sessionAgents?: readonly CodingAgent[];
@@ -1135,6 +1137,8 @@ async function runUi(
     ...(cli.setInterruptGuard ? { setInterruptGuard: cli.setInterruptGuard } : {}),
     ...(options.maxChats ? { maxChats: options.maxChats } : {}),
     ...(options.restore && !options.from && !options.resume ? { restoreChats: true } : {}),
+    // Automatic delegation does not bring a saved chat back on an agent nobody named now.
+    ...(options.delegate ? { restoreAgents: agents.map((agent) => agent.name).filter(consented) } : {}),
     agents,
     sessionAgents,
     sessionSources: indexed,
