@@ -18,7 +18,7 @@ fails. Merging to master refreshes the `release` PR; merging that publishes to n
 
 ### Fixed
 
-- **Keep one-off tasks and completed PR reviews out of the active Codex list.**
+- **Keep one-off tasks and completed PR reviews out of the active Codex list.** (#404)
   - Use `--keep-session` when creating a new Codex task with `run` to retain it for a future review.
   - The agent in a local Codex review task can resume its archived thread for the next round.
 
