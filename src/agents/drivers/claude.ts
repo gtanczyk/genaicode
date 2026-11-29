@@ -29,6 +29,8 @@ export type ClaudePermissionMode =
   | (string & Record<never, never>);
 
 export interface ClaudeAgentOptions {
+  /** Use Claude's bare mode (explicit API credentials) for both work and text reviews. */
+  apiKeyOnly?: boolean;
   /** Executable name or path. Default `claude`. */
   command?: string;
   /**
@@ -272,7 +274,20 @@ export function claude(options: ClaudeAgentOptions = {}): CodingAgent {
     if (sessionModes.size >= 256) sessionModes.clear();
     sessionModes.set(sessionId, mode);
   };
+  const apiEnv = (env: NodeJS.ProcessEnv) => {
+    if (!env.ANTHROPIC_API_KEY?.trim()) throw new Error('Claude automation requires ANTHROPIC_API_KEY.');
+    const child = { ...env };
+    for (const key of [
+      'CLAUDE_CODE_OAUTH_TOKEN',
+      'CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR',
+      'ANTHROPIC_AUTH_TOKEN',
+      'CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR',
+    ])
+      delete child[key];
+    return child;
+  };
   const agent = cliAgent({
+    ...(options.apiKeyOnly ? { env: apiEnv } : {}),
     sessions: claudeSessions(),
     name: 'claude',
     command,
@@ -351,9 +366,10 @@ export function claude(options: ClaudeAgentOptions = {}): CodingAgent {
       ]) {
         if (env[key] !== undefined) child[key] = env[key];
       }
-      return child;
+      return options.apiKeyOnly ? apiEnv(child) : child;
     },
     args: (task) => [
+      ...(options.apiKeyOnly ? ['--bare'] : []),
       '-p',
       '--verbose',
       '--output-format',
@@ -421,7 +437,7 @@ async function prepareClaude(
   const approvals = asks ? await claudeApprovals(effectiveTask, context) : undefined;
   const servers = [...(effectiveTask.mcpServers ?? []), ...(approvals ? [approvals.server] : [])];
   const userSettings =
-    !owned && options.permissionMode === undefined && readsUserSettings(effectiveTask.extraArgs)
+    !owned && !options.apiKeyOnly && options.permissionMode === undefined && readsUserSettings(effectiveTask.extraArgs)
       ? readClaudeUserSettings(effectiveTask.env ?? process.env)
       : undefined;
   const settingsDefaultMode =
@@ -510,7 +526,7 @@ export function claudeArgs(
   /** Stream text deltas (`--include-partial-messages`); only for a CLI that takes the flag. */
   partialMessages = false,
 ): string[] {
-  const args = ['-p', '--verbose'];
+  const args = [...(options.apiKeyOnly ? ['--bare'] : []), '-p', '--verbose'];
   // Multi-value flags come first: a single-value flag must follow them before the prompt.
   if (mcpConfigPath) args.push('--mcp-config', mcpConfigPath);
   if (mcpConfigPath && options.strictMcpConfig) args.push('--strict-mcp-config');

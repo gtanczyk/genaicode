@@ -589,7 +589,7 @@ app-server protocol (`codex app-server generate-ts`) no longer has a field that 
 
 ### Asking an agent about the sessions: `sessions mcp`
 
-The session index provides five read-only MCP tools (and, in a chat, `sessions_send`, below). In `genaicode chat --sessions`, ask
+The session index provides five read-only MCP tools. In `genaicode chat --sessions`, ask
 "Which sessions need my attention?" to see which project needs a decision or a reply.
 
 | tool                | what it returns                                                                               |
@@ -632,16 +632,9 @@ one of them, up to 64 KiB. So Codex can see what Claude Code was told and noted 
 before it takes the work over. They only read, links are not followed, and a path `memory_list`
 would not name is refused. In code: `memoryTools()` and `agentMemoryFiles(cwd)`.
 
-With `--send` (`genaicode mcp install --send`, or `sessions mcp --send` by hand) the agent also
-gets `sessions_send` outside genaicode's own chat. No chat of genaicode's stands between the
-agent and you there, so the question goes through the agent's own client: the first message to
-each session comes back to it as an MCP elicitation (a form with the recipient and the exact
-text, to accept or decline), and the message goes only on an accept for exactly that text and
-session. A client that cannot ask (no `elicitation` capability, or an older protocol) gets
-nothing sent. The other session's answer is the tool's result. To a client that takes MCP tasks
-(`io.modelcontextprotocol/tasks`) it comes as a task, so the agent goes on working and picks the
-answer up when it is there; any other client waits up to 45 seconds and is told to read it with
-`sessions_read` after that. It is off unless you ask for it. In code: `sessionSendMcpTool(agents)`.
+The session MCP server offers read-only tools, including for older registrations that still pass
+`--send`. For a handoff, ask the agent for a brief, review it, then send it in the destination agent.
+
 For your own tools: a `ToolOutput` may carry `task: { result, status?, cancel? }`, a tool may
 throw `McpInputRequired` to ask the user first (answers arrive in the `McpCallContext` of the
 next call), and `handleMcpMessage(..., createMcpState())` keeps the tasks.
@@ -663,23 +656,6 @@ view and appear with `[archived]` in `sessions_list` and `sessions_read`.
 The [session tower](cli.md#open-the-session-tower) opens an indexed chat with a local preview
 of the queue. Its `/waiting [project]` and `/read <id>` commands call the same read-only
 operations and display the results to the user. A regular chat message starts an agent turn.
-
-In `chat --sessions` and `ui --sessions` (the desktop app) the agent also gets `sessions_send`:
-ask it "tell Codex in knights that the bakery is done" and it finds the session and sends the
-message there as a new turn, with that session's own agent in its own directory. The first
-message to each session shows as an approval in the chat, with the recipient and the exact
-text; once allowed, later messages to that session go without asking until the chat closes.
-With auto-approve on (`--yes`, `/auto`) nothing is asked. The tool returns once the message is
-sent, and the chat shows a live card (`Queued` → `Working` → `Answered` / `Failed`) with the target
-agent's progress and full Markdown reply when its turn ends, passing that reply into the chat
-agent's context on the next prompt so it does not have to poll or repeat it. A session that is working right
-now (or waits for an approval) gets the message queued: the tool answers "Queued for ...", the
-card shows `Queued`, and the message goes as that session's next turn once the current one ends. Several
-messages to one session go in order, one turn each. A queued message is dropped when the chat
-closes first or the session still works after 6 hours (`maxWaitMs`). The agent in the other
-session is not interrupted: its CLI offers no way in from outside mid-turn. Closing the chat
-stops a turn still running there. In code: `sessionSendTool(agents, gate)` with a `SessionSendGate` the chat
-attaches to, and `AgentSession.ask()` for the question.
 
 When the tower runs a pack, its lead also receives `propose_session_message` on the pack MCP
 server. It takes the full session `id`, the exact `text` and an optional `source`. A successful

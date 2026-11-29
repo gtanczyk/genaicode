@@ -246,10 +246,7 @@ In `npx genaicode chat --sessions`, ask "Which sessions need my attention?" The
 the project, open approval questions and the latest reply. `npx genaicode sessions mcp` serves
 the same read-only tools over stdio, and `npx genaicode mcp install` registers that server with
 every installed agent (Claude Code, Codex, Gemini CLI, Copilot, Cursor), so you can ask from any of them. The agent can read what the other sessions said and what
-their open questions ask. The read-only `agent_limits` tool returns the recorded agent plan windows and their observation and reset times. Ask it to pass something to another session ("tell Codex in
-knights that...") and it sends it with `sessions_send`; you allow the first message to each
-session in the chat. A session that is working gets it as its next turn, once the current one
-ends. See [session tools](agents.md#asking-an-agent-about-the-sessions-sessions-mcp).
+their open questions ask. The read-only `agent_limits` tool returns the recorded agent plan windows and their observation and reset times. Ask for a handoff brief, review its wording and send it yourself in the destination agent. See [session tools](agents.md#asking-an-agent-about-the-sessions-sessions-mcp).
 
 During a turn, the desktop and browser chat keep the latest reply, update and plan in view below the collapsed steps.
 Local agents with MCP support can call `genaicode_progress.report_progress` with a short
@@ -272,7 +269,7 @@ choose an installed agent with MCP support, or `--web` to open the same chat in 
 These commands also work in `chat --sessions` and `ui --sessions`. Their results appear locally
 in the chat. To ask the agent for a summary, type your own question with the session ID.
 
-Run `npx genaicode tower --pack claude:codex --web` to work with a pack and other local sessions
+Run `npx genaicode tower --pack claude:codex --max-tokens 40000 --web` to work with a pack and other local sessions
 in one place. Open **Needs you** in the browser's sidebar or press Ctrl+G in the terminal. The inbox
 shows each permission request with its agent, project and action. Select a row and press Enter
 in the terminal to review it. Questions marked **Answer in** use the agent's own dialog.
@@ -290,8 +287,8 @@ npx genaicode                      # chat in this terminal (same as "genaicode c
 npx genaicode chat -a claude -C ../api
 npx genaicode ui                   # the same chat in your browser, served on 127.0.0.1
 npx genaicode chat --web           # both: the terminal and the browser on one session
-npx genaicode ui --pack            # saved project team, or all installed agents
-npx genaicode chat --pack claude:codex,gemini --web
+npx genaicode ui --pack --max-tokens 40000       # API-billed project team
+npx genaicode chat --pack claude:codex --max-tokens 40000 --web
 ```
 
 The browser page (and the desktop app, which shows the same page) is one window in three parts.
@@ -350,10 +347,10 @@ side shows up in both.
 
 In the desktop app or `genaicode ui --pack`, open **Settings › Team** from the sidebar, choose a lead and workers,
 and click **Remember this team for the project**. The team is the open chat's project; in the desktop home
-view, where no chat names one yet, first type the project's folder, pick a recent one or use **Choose…**. Opening a new chat from a project’s topic also selects its saved lead. The next `genaicode ui --pack`, `chat --pack` or `tower` in that project
+view, where no chat names one yet, first type the project's folder, pick a recent one or use **Choose…**. Opening a new chat from a project’s topic also selects its saved lead. The next `genaicode ui --pack`, `chat --pack` or `tower --pack` in that project
 reads the same `.genaicode/pack.json`, at the Git worktree root or the working directory outside Git.
-For example, `{"lead":"claude","members":["codex","gemini"]}` lets Claude delegate to Codex and Gemini.
-With no profile, all installed agents join and the first MCP-capable agent leads.
+For example, `{"lead":"claude","members":["codex","antigravity"]}` lets Claude delegate to Codex and Antigravity.
+With no profile, installed agents with configured automation credentials join and the first MCP-capable agent leads.
 `--pack lead:member,member` overrides the whole roster for one launch. With bare `--pack`,
 `-a <lead>` overrides only the lead. An unavailable saved agent is reported by name.
 
@@ -371,7 +368,19 @@ there is no profile. Ask Claude for a second opinion from Antigravity and
 Claude delegates it instead of starting `agy` from its shell, where Antigravity cannot ask for
 anything and returns empty. The delegated agent's approvals come to this chat, and commands that
 only read inside its directory pass without asking. A turn that delegates nothing looks as
-before. The desktop app starts its chat this way.
+before. The desktop app starts in manual handoff mode.
+
+Automatic packs require explicit API credentials for every participant. Set `ANTHROPIC_API_KEY` for Claude,
+`OPENAI_API_KEY` for Codex, or `GEMINI_API_KEY` for Antigravity. Antigravity also supports Vertex AI with
+`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` and Google Cloud credentials.
+Set a session budget with `--max-tokens`, or `--max-cost` for a Claude-only team. These budgets use reported usage.
+
+Using Antigravity as a worker in a third-party harness on consumer OAuth violates Google's terms.
+Anthropic prohibits routing requests on behalf of users through personal plan credentials.
+OpenAI recommends API keys for programmatic Codex workflows.
+[Google's clarification](https://github.com/google-antigravity/antigravity-cli/issues/1542#issuecomment-6941368658) ·
+[Claude credential policy](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) ·
+[Codex authentication](https://developers.openai.com/codex/auth).
 
 The pack’s `agents` tool takes the target directory, model, effort and MCP server names. A refusal
 or a fully used window observed within the last 15 minutes can suggest another installed worker.
@@ -409,7 +418,7 @@ to send the full diff to another agent with its tools disabled. The lead reviews
 Claude Code supports this mode. For example, Claude can review a Codex worker in `--pack claude:codex`.
 **Run tests** runs the displayed command in a private copy of the worker's directory. A project with an npm
 test script gets a test button automatically. Choose a different check at startup, for
-example `genaicode ui --pack --verify "python -m pytest"`. Tests run when you request them.
+example `genaicode ui --pack --max-tokens 40000 --verify "python -m pytest"`. Tests run when you request them.
 
 The CLI checks out the recorded Git tree, excluding the worker's ignored files. It runs
 tests under Seatbelt on macOS or `/usr/bin/bwrap` (bubblewrap) on Linux, with a temporary

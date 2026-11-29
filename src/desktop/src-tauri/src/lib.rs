@@ -312,7 +312,6 @@ fn try_start(app: &AppHandle) -> Result<(), String> {
     command.args([
         "ui",
         "--sessions",
-        "--delegate",
         "--home",
         "--no-open",
         "--exit-with-stdin",

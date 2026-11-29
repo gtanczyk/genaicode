@@ -11,6 +11,8 @@ import { isObject, numberField, stringField, type JsonObject } from './json.js';
 import { isTrustedMcpTool, mcpToolServer, trustedMcpServers } from './trusted-tool.js';
 
 export interface AntigravityAgentOptions {
+  /** Explicit ACP authentication for API-billed automation, before creating or resuming a session. */
+  authMethod?: 'gemini-api-key' | 'agent-platform';
   /** Executable name or path. Default `agy`. */
   command?: string;
   /** Permission mode (`session/set_mode` / `--mode`). Default `accept-edits`: edits run, other tools follow permission rules. */
@@ -141,6 +143,7 @@ async function driveAntigravity(session: LiveSession, options: AntigravityAgentO
 
   await rpc.request('initialize', { protocolVersion: 1, clientInfo: { name: 'genaicode', version: '2' } }, timeout);
 
+  if (options.authMethod) await rpc.request('authenticate', { methodId: options.authMethod }, timeout);
   const mcpServers = antigravityMcpServers(task.mcpServers ?? []);
   const created = task.resume
     ? await rpc.request('session/resume', { sessionId: task.resume, cwd: task.cwd, mcpServers }, timeout)

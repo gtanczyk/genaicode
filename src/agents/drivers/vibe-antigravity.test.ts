@@ -53,6 +53,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (msg.method === 'initialize') {
     return send({ id: msg.id, result: { protocolVersion: 1 } });
   }
+  if (msg.method === 'authenticate') {
+    return mode === 'refuse-auth'
+      ? send({ id: msg.id, error: { code: -32602, message: 'API login refused' } })
+      : send({ id: msg.id, result: {} });
+  }
   if (msg.method === 'session/new' || msg.method === 'session/resume') {
     return send({
       id: msg.id,
@@ -333,14 +338,15 @@ describe('antigravity driver', () => {
       ],
     });
 
-    const resumed = await antigravity({ command: agyBin }).run({
+    const resumed = await antigravity({ command: agyBin, authMethod: 'gemini-api-key' }).run({
       prompt: 'second',
       cwd: dir,
       resume: 'c-prev',
       mcpServers: servers.slice(0, 1),
     }).result;
     const resumedLog = JSON.parse(resumed.text!) as { calls: Array<{ method: string; params: unknown }> };
-    expect(resumedLog.calls[1]).toEqual({
+    expect(resumedLog.calls[1]).toEqual({ method: 'authenticate', params: { methodId: 'gemini-api-key' } });
+    expect(resumedLog.calls[2]).toEqual({
       method: 'session/resume',
       params: {
         sessionId: 'c-prev',
@@ -357,6 +363,14 @@ describe('antigravity driver', () => {
     });
   });
 
+  it('ends an API-billed run when explicit authentication fails', async () => {
+    const run = antigravity({ command: agyBin, authMethod: 'agent-platform' }).run({
+      prompt: 'go',
+      cwd: dir,
+      env: { ...process.env, FAKE_ACP_MODE: 'refuse-auth' },
+    });
+    expect(await run.result).toMatchObject({ ok: false, error: expect.stringContaining('API login refused') });
+  });
   it('routes ACP permission requests to onApproval and honors auto-approve / deny', async () => {
     const seen: unknown[] = [];
     const asked = await antigravity({ command: agyBin }).run({

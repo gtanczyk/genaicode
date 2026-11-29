@@ -56,6 +56,7 @@ function environment(overrides: Partial<CliEnvironment> & { argv: string[] }) {
     stdout: { write: (text: string) => (stdout += text) },
     stderr: { write: (text: string) => (stderr += text) },
     readStdin: async () => undefined,
+    automationAgents: overrides.agents,
     ...overrides,
   };
   return { cli, out: () => stdout, err: () => stderr };
@@ -89,10 +90,11 @@ describe('parseCli', () => {
     expect(helpText).toContain('--artifact-cdn');
   });
 
-  it('uses the resumable interactive Codex and Muse drivers in the tower inbox', async () => {
+  it('uses the API-configured resumable Codex driver in the tower inbox', async () => {
     const inspect = async (launch: UiLaunch) => {
       expect(launch.towerInbox).toBeDefined();
-      for (const name of ['codex', 'muse']) {
+      expect(launch.sessionAgents?.some((agent) => agent.name === 'muse')).toBe(false);
+      for (const name of ['codex']) {
         expect(launch.sessionAgents?.find((agent) => agent.name === name)?.capabilities).toMatchObject({
           approvals: true,
           resume: true,
@@ -102,7 +104,8 @@ describe('parseCli', () => {
       return 0;
     };
     const { cli } = environment({
-      argv: ['tower', '--pack', 'claude:codex'],
+      argv: ['tower', '--pack', 'claude:codex', '--max-tokens', '40000'],
+      env: { OPENAI_API_KEY: 'test-key', ANTHROPIC_API_KEY: 'test-key' },
       interactive: true,
       loadUi: async () => ({ runWeb: inspect, runChat: inspect }),
     });
@@ -212,8 +215,29 @@ describe('parseCli', () => {
       return 0;
     };
     const loadUi = async () => ({ runWeb: inspect, runChat: inspect });
-    for (const argv of [['chat'], ['ui'], ['ui', '--pack', 'claude:codex']]) {
-      expect(await main(environment({ argv, interactive: true, loadUi }).cli)).toBe(EXIT_OK);
+    for (const argv of [['chat'], ['ui'], ['ui', '--pack', 'claude:codex', '--max-tokens', '40000']]) {
+      expect(
+        await main(
+          environment({
+            argv,
+            env: { OPENAI_API_KEY: 'test-key', ANTHROPIC_API_KEY: 'test-key' },
+            interactive: true,
+            loadUi,
+          }).cli,
+        ),
+      ).toBe(EXIT_OK);
+    }
+  });
+  it('requires explicit billing and a budget before enabling pack tools', async () => {
+    for (const mode of ['--pack', '--delegate']) {
+      for (const [extra, message] of [
+        [[], 'session budget'],
+        [['--max-tokens', '1000'], 'API billing'],
+      ] as const) {
+        const test = environment({ argv: ['ui', mode, ...extra], env: { CLAUDE_CODE_OAUTH_TOKEN: 'subscription' } });
+        expect(await main(test.cli)).toBe(EXIT_USAGE);
+        expect(test.err()).toContain(message);
+      }
     }
   });
   it('parses --agent-mcp for chat and ui', () => {
@@ -236,7 +260,7 @@ describe('parseCli', () => {
     };
     const loadUi = async () => ({ runChat: inspect, runWeb: inspect });
     for (const kind of ['chat', 'ui', 'tower']) {
-      const argv = [kind, '--pack', 'lead:worker,worker', '--max-parallel', '2'];
+      const argv = [kind, '--pack', 'lead:worker,worker', '--max-parallel', '2', '--max-tokens', '40000'];
       expect(parseCli(argv)).toMatchObject({ pack: { lead: 'lead', members: ['worker'], maxParallel: 2 } });
       expect(await main(environment({ argv, agents, interactive: true, loadUi }).cli)).toBe(EXIT_OK);
     }
@@ -262,7 +286,9 @@ describe('parseCli', () => {
       maxTasksPerTurn: 15,
     });
     for (const spec of ['lead:unknown', 'worker:lead']) {
-      expect(await main(environment({ argv: ['ui', '--pack', spec], agents, loadUi }).cli)).toBe(EXIT_USAGE);
+      expect(
+        await main(environment({ argv: ['ui', '--pack', spec, '--max-tokens', '40000'], agents, loadUi }).cli),
+      ).toBe(EXIT_USAGE);
     }
   });
 
@@ -281,13 +307,13 @@ describe('parseCli', () => {
       return 0;
     };
     const loadUi = async () => ({ runChat: capture, runWeb: capture });
-    const argv = ['ui', '--delegate'];
+    const argv = ['ui', '--delegate', '--max-tokens', '40000'];
     expect(await main(environment({ argv, agents, env: { PATH: bin }, loadUi }).cli)).toBe(EXIT_OK);
     expect(launch!.agents.map((agent) => agent.name)).toEqual(['plain', 'lead', 'missing']);
     expect(launch!.agents[0]).toBe(plain);
     expect(launch!.agents[1]).not.toBe(lead);
     expect(launch!.agents[1]).toMatchObject({ name: 'lead', command: lead.command, capabilities: { mcp: true } });
-    const mcp = ['ui', '--delegate', '--mcp', 'pack=http://127.0.0.1:1/mcp'];
+    const mcp = ['ui', '--delegate', '--max-tokens', '40000', '--mcp', 'pack=http://127.0.0.1:1/mcp'];
     const clash = environment({ argv: mcp, agents, env: { PATH: bin }, loadUi });
     expect(await main(clash.cli)).toBe(EXIT_USAGE);
     expect(clash.err()).toContain('--delegate provides an MCP server named "pack"');
@@ -346,7 +372,11 @@ describe('parseCli', () => {
       return { runChat: capture, runWeb: capture };
     };
 
-    expect(await main(environment({ argv: ['ui', '--pack'], agents, env: { PATH: bin }, loadUi }).cli)).toBe(EXIT_OK);
+    expect(
+      await main(
+        environment({ argv: ['ui', '--pack', '--max-tokens', '40000'], agents, env: { PATH: bin }, loadUi }).cli,
+      ),
+    ).toBe(EXIT_OK);
     expect(launches[0]).toMatchObject({
       agent: 'pack',
       startupNotice: 'Pack: lead leads · members: plain, lead, second.',
@@ -355,8 +385,13 @@ describe('parseCli', () => {
 
     expect(
       await main(
-        environment({ argv: ['chat', '--pack', '-a', 'second'], agents, env: { PATH: bin }, interactive: true, loadUi })
-          .cli,
+        environment({
+          argv: ['chat', '--pack', '-a', 'second', '--max-tokens', '40000'],
+          agents,
+          env: { PATH: bin },
+          interactive: true,
+          loadUi,
+        }).cli,
       ),
     ).toBe(EXIT_OK);
     expect(launches[1]).toMatchObject({
@@ -365,16 +400,31 @@ describe('parseCli', () => {
     });
     expect(launches[1]!.agents[0]).toMatchObject({ name: 'pack', command: second.command });
 
-    const nonMcpLead = environment({ argv: ['ui', '--pack', '-a', 'plain'], agents, env: { PATH: bin }, loadUi });
+    const nonMcpLead = environment({
+      argv: ['ui', '--pack', '-a', 'plain', '--max-tokens', '40000'],
+      agents,
+      env: { PATH: bin },
+      loadUi,
+    });
     expect(await main(nonMcpLead.cli)).toBe(EXIT_USAGE);
     expect(nonMcpLead.err()).toContain('does not support MCP');
 
-    const unknownLead = environment({ argv: ['ui', '--pack', '-a', 'ghost'], agents, env: { PATH: bin }, loadUi });
+    const unknownLead = environment({
+      argv: ['ui', '--pack', '-a', 'ghost', '--max-tokens', '40000'],
+      agents,
+      env: { PATH: bin },
+      loadUi,
+    });
     expect(await main(unknownLead.cli)).toBe(EXIT_USAGE);
     expect(unknownLead.err()).toContain('Unknown agent "ghost"');
 
     const onlyPlain = pathWith(plain.command);
-    const noMcp = environment({ argv: ['ui', '--pack'], agents, env: { PATH: onlyPlain }, loadUi });
+    const noMcp = environment({
+      argv: ['ui', '--pack', '--max-tokens', '40000'],
+      agents,
+      env: { PATH: onlyPlain },
+      loadUi,
+    });
     expect(await main(noMcp.cli)).toBe(EXIT_USAGE);
     expect(noMcp.err()).toContain('No installed agent with MCP support found for --pack');
   });
@@ -399,13 +449,16 @@ describe('parseCli', () => {
         agents,
         env: { HOME: root },
         interactive: true,
-        argv,
+        argv: [...argv, '--max-tokens', '40000'],
         loadUi: async () => ({ runWeb: capture, runChat: capture }),
       });
       const code = await main(cli);
       return { code, error: err(), launch: last };
     };
-    const desktop = await start(['ui', '--delegate', '--sessions', '--no-project']);
+    const desktop = await start(['ui', '--home', '--sessions']);
+    expect(desktop.launch).not.toHaveProperty('sessionSend');
+    expect(desktop.launch.sessionTools?.map((t) => t.name)).toContain('agent_limits');
+    expect(desktop.launch.sessionTools?.map((t) => t.name)).not.toContain('sessions_send');
     expect(desktop.code, desktop.error).toBe(EXIT_OK);
     await desktop.launch.projectTeams!.save(cwd, { lead: 'second', members: ['worker'] });
     for (const command of ['ui', 'chat']) {

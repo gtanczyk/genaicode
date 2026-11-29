@@ -4,7 +4,7 @@ import { ChatHub, type HubChat } from './hub.js';
 import { PackPool } from '../agents/pack-pool.js';
 import type { Pack } from '../agents/pack.js';
 import { scopedMcpServers, type startLocalMcpServer } from '../agents/mcp-server.js';
-import { sessionTools, SESSION_SEND_INSTRUCTIONS } from '../agents/sessions/tools.js';
+import { sessionTools, SESSION_SEND_INSTRUCTIONS, MANUAL_HANDOFF_INSTRUCTIONS } from '../agents/sessions/tools.js';
 import { memoryTools } from '../agents/sessions/memory.js';
 import { sessionSendTool } from '../agents/sessions/send-tool.js';
 import { spawn } from 'node:child_process';
@@ -631,18 +631,30 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
     const previous = sameAgent ? saved.session : undefined;
     const sessionSend = webOptions.sessionSend?.fork();
     const sends = new AbortController();
-    const localTools = sessionSend
-      ? [
-          ...sessionTools(webOptions.sessionSources ?? agentSessionSources(agents), {
-            env: liveEnv,
-            onSession: (session) => session.cwd && addRoot(session.cwd),
-          }),
-          ...memoryTools({ env: liveEnv, cwd: webOptions.cwd }),
-          sessionSendTool(webOptions.sessionAgents ?? agents, sessionSend, { env: liveEnv, signal: sends.signal }),
-        ]
-      : undefined;
+    const localTools =
+      sessionSend || webOptions.sessionTools?.some((tool) => tool.name === 'sessions_list')
+        ? [
+            ...sessionTools(webOptions.sessionSources ?? agentSessionSources(agents), {
+              env: liveEnv,
+              onSession: (session) => session.cwd && addRoot(session.cwd),
+            }),
+            ...memoryTools({ env: liveEnv, cwd: webOptions.cwd }),
+            ...(sessionSend
+              ? [
+                  sessionSendTool(webOptions.sessionAgents ?? agents, sessionSend, {
+                    env: liveEnv,
+                    signal: sends.signal,
+                  }),
+                ]
+              : []),
+          ]
+        : undefined;
     const index = localTools
-      ? await channels.open({ name: 'sessions', tools: localTools, instructions: SESSION_SEND_INSTRUCTIONS })
+      ? await channels.open({
+          name: 'sessions',
+          tools: localTools,
+          instructions: sessionSend ? SESSION_SEND_INSTRUCTIONS : MANUAL_HANDOFF_INSTRUCTIONS,
+        })
       : undefined;
     try {
       current = createChatController({

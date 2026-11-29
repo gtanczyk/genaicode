@@ -346,7 +346,11 @@ export function AgentToolsCard({ token, agents }: { token: string; agents: reado
                 <span className="grow">
                   <b>{title(entry.agent)}</b>
                   <small>
-                    {[state, entry.send ? 'with sessions_send' : undefined, entry.installed ? entry.file : undefined]
+                    {[
+                      state,
+                      entry.send ? 'legacy --send · manual handoff' : undefined,
+                      entry.installed ? entry.file : undefined,
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </small>
@@ -489,9 +493,34 @@ export function TeamSection({ token, cwd, sessions, choose }: TeamSectionProps) 
   return (
     <>
       <h3>Team</h3>
+      <div role="note" aria-label="Delegation and provider terms">
+        <p>
+          <b>Manual handoff</b> is the desktop default. Ask for a brief, review it, then send it in the destination
+          agent.
+        </p>
+        <p>
+          Using Antigravity as a worker in a third-party agent harness with personal Google sign-in violates the{' '}
+          <a href="https://antigravity.google/terms" target="_blank" rel="noreferrer">
+            Antigravity terms
+          </a>
+          .{' '}
+          <a
+            href="https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Anthropic
+          </a>{' '}
+          prohibits routing requests on behalf of users through their personal plan credentials.{' '}
+          <a href="https://developers.openai.com/codex/auth" target="_blank" rel="noreferrer">
+            OpenAI
+          </a>{' '}
+          recommends API keys for programmatic Codex workflows.
+        </p>
+      </div>
       <p>
-        Who leads and who takes delegated tasks in one project (a directory). Saved in that directory’s{' '}
-        <code>.genaicode/pack.json</code>.
+        Choose a project lead and workers for an explicitly launched CLI pack. Automatic delegation requires API billing
+        and a session budget. The roster is saved in <code>.genaicode/pack.json</code>.
       </p>
       <div className="card">
         {fixed ? (

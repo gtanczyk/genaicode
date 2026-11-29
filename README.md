@@ -49,7 +49,7 @@ use the command line below. More in [src/desktop/README.md](src/desktop/README.m
 ```bash
 npx genaicode                                         # chat with your agent in this terminal
 npx genaicode ui                                      # the same chat in your browser
-npx genaicode ui --pack                               # a lead agent hands tasks to the others
+npx genaicode ui --pack --max-tokens 40000            # opt in to API-billed delegation
 npx genaicode run --verify "npm test" "fix the failing tests"
 npx genaicode embed                                   # let your agent wire genaicode into your app
 ```

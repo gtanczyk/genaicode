@@ -1062,6 +1062,26 @@ describe('the Needs you page looks as its baseline', { timeout: 30_000 }, () => 
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
+  it('manual delegation terms in project settings', async () => {
+    for (const theme of THEMES) {
+      const page = await newPage(browser, theme, { width: 1280, height: 800 });
+      try {
+        await page.goto(url!);
+        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await page
+          .getByRole('navigation', { name: 'Settings sections' })
+          .getByRole('button', { name: 'Team', exact: true })
+          .click();
+        const note = page.getByRole('note', { name: 'Delegation and provider terms' });
+        await note.getByRole('link', { name: 'Antigravity terms' }).waitFor();
+        await settle(page);
+        await expectScreenshot(note, 'delegation-terms-' + theme);
+      } finally {
+        await page.context().close();
+      }
+    }
+  });
+
   // What the stores would list, at fixed times: one of each kind of item the page has.
   const MINUTE = 60_000;
   const session = (id: string, patch: Record<string, unknown>) => ({
