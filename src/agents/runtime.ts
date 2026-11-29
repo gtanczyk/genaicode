@@ -2,7 +2,15 @@ import { existsSync, statSync } from 'node:fs';
 import { approximateSize, EventQueue } from './event-queue.js';
 import { tokenCount } from './usage.js';
 import type { ProcessExit } from './process.js';
-import type { AgentBudget, AgentEvent, AgentFailure, AgentResult, BudgetWarning, RateLimit } from './types.js';
+import type {
+  AgentBudget,
+  AgentEvent,
+  AgentFailure,
+  AgentResult,
+  AgentRun,
+  BudgetWarning,
+  RateLimit,
+} from './types.js';
 
 const STDERR_TAIL_BYTES = 4 * 1024;
 
@@ -241,4 +249,30 @@ function spawnMessage(name: string, command: string, error: Error | undefined): 
   if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT')
     return `${command} was not found. Install ${name} or pass its path as \`command\`.`;
   return error?.message ?? `${name} could not start.`;
+}
+
+/** A run that failed before it started. */
+export function failedRun(message: string): AgentRun {
+  const result: AgentResult = { status: 'failed', ok: false, exitCode: null, signal: null, error: message };
+  return {
+    result: Promise.resolve(result),
+    abort() {},
+    async *[Symbol.asyncIterator]() {
+      yield { type: 'error', message };
+      yield { type: 'done', result };
+    },
+  };
+}
+
+/** Resolve when `wait` does or `signal` aborts, whichever comes first. */
+export function untilAborted(wait: Promise<unknown>, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    signal.addEventListener('abort', done, { once: true });
+    void wait.then(done);
+  });
 }

@@ -1,3 +1,4 @@
+import { failedRun, untilAborted } from './runtime.js';
 import { trackReply } from './reply.js';
 import { withBriefing } from './host-text.js';
 import { addUsage, remainingBudget } from './usage.js';
@@ -370,6 +371,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
   let retryPrompt: string | undefined;
   // What the user steered into the failed turn: the next agent hears it after the prompt.
   let steeredBefore: string | undefined;
+  // Follow the user's additions across a chain of failed attempts.
+  let retryInputs: string[] = [];
+  let pendingSteers = new Set<Promise<void>>();
   const listeners = new Set<(state: SessionState) => void>();
   const waiting = new Map<string, (decision: ApprovalDecision, answers?: QuestionAnswers) => void>();
   const packRuns = new Map<number, { agent: CodingAgent; controls: PackControls; unsubscribe?: () => void }>();
@@ -806,14 +810,10 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
     });
   };
 
-  // `ask_user` and `open_project` calls land in the turn that is running; between turns nobody is asked.
-  const bindQuestion: QuestionHandler = async (request) => {
-    const turn = state.turns.at(-1);
-    if (closed || !run || !turn || turn.result) return undefined;
-    const answers = await onQuestion(turn.id, request, controller?.signal);
-    // No agent event follows a question of the session's own tool: its entry records the answer here.
+  const askSessionQuestion = async (turnId: number, request: ApprovalRequest, signal?: AbortSignal) => {
+    const answers = await onQuestion(turnId, request, signal);
     const shown = shownAnswers(request, answers);
-    updateTurn(turn.id, (asked) => ({
+    updateTurn(turnId, (asked) => ({
       ...asked,
       entries: asked.entries.map((entry) =>
         entry.kind === 'approval' && entry.request.id === request.id && !entry.decision
@@ -822,6 +822,11 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       ),
     }));
     return answers;
+  };
+  const bindQuestion: QuestionHandler = (request) => {
+    const turn = state.turns.at(-1);
+    if (closed || !run || !turn || turn.result) return Promise.resolve(undefined);
+    return askSessionQuestion(turn.id, request, controller?.signal);
   };
   options.questions?.bind(bindQuestion);
   options.openProject?.bind(bindQuestion);
@@ -870,17 +875,40 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
     });
   };
 
-  /** After a turn: switch agents and return true when the failure is one another agent can get past. */
-  const failOver = (turnId: number, result: AgentResult, turnMode: AgentMode | undefined): boolean => {
-    const failed = state.turns.find((turn) => turn.id === turnId);
-    if (closed || !failed || failed.agent !== agent.name || !shouldFailOver(result)) return false;
+  const reviewRetry = async (failed: SessionTurn, next: CodingAgent, signal: AbortSignal) => {
+    const draft = [failed.prompt, ...retryInputs].join('\n\n');
+    const label = `Send to ${next.name}`;
+    const answers = await askSessionQuestion(
+      failed.id,
+      {
+        id: `handoff-${failed.id}`,
+        kind: 'question',
+        summary: `Review handoff to ${next.name}`,
+        questions: [
+          {
+            id: 'handoff',
+            question: `Send this exact text to ${next.name}?\n\n${draft}`,
+            options: [{ label: 'Cancel' }, { label }],
+          },
+        ],
+      },
+      signal,
+    );
+    if (answers?.handoff?.length === 1 && answers.handoff[0] === label) return draft;
+    return undefined;
+  };
+
+  const nextFallback = (turnMode: AgentMode | undefined) => {
     const needsPlan = turnMode === 'plan' || state.mode === 'plan' || queue.some((item) => item.mode === 'plan');
     tried.add(agent.name);
-    const next = fallback.find(
+    return fallback.find(
       (candidate) =>
         candidate.name !== agent.name && !tried.has(candidate.name) && (!needsPlan || candidate.capabilities.plan),
     );
-    if (!next) return false;
+  };
+
+  const failOver = (failed: SessionTurn, result: AgentResult, next: CodingAgent, approved?: string) => {
+    const turnId = failed.id;
     noteReply(turnId, { type: 'failover', from: agent.name, to: next.name, failure: result.failure! });
     addEntry(turnId, { kind: 'failover', from: agent.name, to: next.name, failure: result.failure! });
     const changed = [...new Set(failed.entries.flatMap((entry) => (entry.kind === 'files' ? entry.paths : [])))];
@@ -906,15 +934,13 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       ? `${agent.name} stopped part-way through this request (${result.failure!.kind}). ${did.join('\n')}\n\n`
       : undefined;
     // Input queued as its own turn runs there; the takeover repeats only what the agent heard.
-    const steered = failed.entries.flatMap((entry) =>
-      entry.kind === 'input' && entry.delivery !== 'queued' ? [entry.text] : [],
-    );
-    steeredBefore = steered.length
-      ? `\n\nWhile ${agent.name} worked on it, the user added:\n${steered.map((text) => `- ${text}`).join('\n')}`
+    steeredBefore = retryInputs.length
+      ? `\n\nWhile ${agent.name} worked on it, the user added:\n${retryInputs.map((text) => `- ${text}`).join('\n')}`
       : undefined;
     retryPrompt = undefined;
     if (next.capabilities.verbatimPrompt) {
-      // It gets the person's prompt again, as they wrote it.
+      retryPrompt = approved ?? failed.prompt;
+      retryInputs = [];
       takeover = undefined;
       steeredBefore = undefined;
     } else if (options.failoverPrompt) {
@@ -932,7 +958,6 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
     forgetAfterTurn = false;
     // Another vendor's model name means nothing to the next agent; its default applies.
     if (state.model !== undefined) set({ model: undefined });
-    return true;
   };
 
   const startTurn = (
@@ -943,6 +968,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
     holdNotes = false;
     if (!retry) {
       tried = new Set();
+      retryInputs = [];
       takeover = undefined;
     }
     const prefix = takeover ?? '';
@@ -1003,6 +1029,8 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
           : undefined;
     explicitResume = undefined;
     const turnController = new AbortController();
+    const retrySignal = checkLifetime.signal;
+    pendingSteers = new Set();
     controller = turnController;
     const { turns: nextTurns, truncatedReason } = keepTurns([...state.turns, turn], state.truncatedReason);
     set({
@@ -1067,7 +1095,8 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         }
       }
       const basePrompt = rewritten ?? toAgent(prompt);
-      contextBatch = takeContext();
+      // Host context is outside the text the person reviewed for this retry.
+      contextBatch = retry && turnAgent.capabilities.verbatimPrompt ? undefined : takeContext();
       const contextPrefix = contextBatch ? `${contextBatch.texts.join('\n\n')}\n\n` : '';
       const rawPrompt = preamble + prefix + contextPrefix + basePrompt + suffix;
       // On a new session with the progress channel attached, remind the agent to use `report_progress`
@@ -1139,8 +1168,8 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       if (noteTurnWas) noteTurn = undefined;
       denyPending();
       run = undefined;
-      controller = undefined;
       runCanSteer = false;
+      set({ canSteer: false });
       runningMode = undefined;
       updateTurn(turnId, (done) => ({
         ...done,
@@ -1173,12 +1202,38 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       }
       const activeContext = turnContext;
       turnContext = [];
-      if (failOver(turnId, result, effectiveMode)) {
-        // Restore host context delivered to the failed turn so the fallback agent hears it too.
-        restoreContext(activeContext);
-        // The same prompt again, on the next agent; a note stays a note.
-        if (finished && noteTurnWas) nextIsNote = true;
-        return startTurn(finished!.prompt, true, { mode: effectiveMode });
+      if (own() && fallback.length && shouldFailOver(result) && pendingSteers.size)
+        await untilAborted(Promise.all(pendingSteers), retrySignal);
+      controller = undefined;
+      const failed = state.turns.find((turn) => turn.id === turnId);
+      const backup =
+        !closed && !turnController.signal.aborted && !retrySignal.aborted && own() && failed && shouldFailOver(result)
+          ? nextFallback(effectiveMode)
+          : undefined;
+      if (failed && backup) {
+        retryInputs.push(
+          ...failed.entries.flatMap((entry) =>
+            entry.kind === 'input' && (entry.delivery === 'sent' || entry.delivery === 'delivered') ? [entry.text] : [],
+          ),
+        );
+        let approved: string | undefined;
+        if (backup.capabilities.verbatimPrompt && retryInputs.length) {
+          approved = await reviewRetry(failed, backup, retrySignal);
+        }
+        if (
+          !closed &&
+          !retrySignal.aborted &&
+          own() &&
+          fallback.includes(backup) &&
+          (!backup.capabilities.verbatimPrompt || !retryInputs.length || approved !== undefined)
+        ) {
+          failOver(failed, result, backup, approved);
+          // Restore host context delivered to the failed turn so the fallback agent hears it too.
+          if (!backup.capabilities.verbatimPrompt) restoreContext(activeContext);
+          // The same prompt again, on the next agent; a note stays a note.
+          if (finished && noteTurnWas) nextIsNote = true;
+          return startTurn(approved ?? failed.prompt, true, { mode: effectiveMode });
+        }
       }
       const next = closed ? undefined : takeNext();
       if (next !== undefined) {
@@ -1274,7 +1329,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
             { turnId, takenIn: replies.get(turnId)?.seq ?? 0, answer: (at) => change({ answeredAt: at }) },
           ];
         };
-        current.steer(steerText).then(
+        const receipt = current.steer(steerText).then(
           (receipt) => deliver(receipt === 'taken' ? 'delivered' : 'sent'),
           () => {
             // The turn ended before the agent took the input: run it as the next turn instead,
@@ -1290,6 +1345,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
             }
           },
         );
+        const receipts = pendingSteers;
+        receipts.add(receipt);
+        void receipt.finally(() => receipts.delete(receipt));
         return;
       }
       enqueue(prompt, wantedMode, wantedLeavePlan);
@@ -1611,19 +1669,6 @@ function tighterBudget(session: AgentBudget | undefined, turn: AgentBudget | und
     ...(maxCostUsd !== undefined ? { maxCostUsd } : {}),
     // The turn's own warnings stay; the session warns about itself (`budgetStatus`).
     warnAt: turn.warnAt ?? 0.8,
-  };
-}
-
-/** A run that failed before it started. */
-function failedRun(message: string): AgentRun {
-  const result: AgentResult = { status: 'failed', ok: false, exitCode: null, signal: null, error: message };
-  return {
-    result: Promise.resolve(result),
-    abort() {},
-    async *[Symbol.asyncIterator]() {
-      yield { type: 'error', message };
-      yield { type: 'done', result };
-    },
   };
 }
 

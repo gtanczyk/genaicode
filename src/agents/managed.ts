@@ -3,7 +3,7 @@ import { decideApproval } from './live-agent.js';
 import { resolvePermissions, unsupportedPermissions } from './permissions.js';
 import { unsupportedMode } from './prepare.js';
 import type { ProcessExit } from './process.js';
-import { anySignal, RunRecorder, tokenCount, type AgentOutcome } from './runtime.js';
+import { anySignal, untilAborted, RunRecorder, tokenCount, type AgentOutcome } from './runtime.js';
 import type {
   AgentBudget,
   AgentCapabilities,
@@ -705,18 +705,5 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
       signal.removeEventListener('abort', done);
       resolve();
     }
-  });
-}
-
-/** Resolve when `wait` does or `signal` aborts, whichever comes first. */
-function untilAborted(wait: Promise<void>, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      signal.removeEventListener('abort', done);
-      resolve();
-    };
-    signal.addEventListener('abort', done, { once: true });
-    void wait.then(done);
   });
 }

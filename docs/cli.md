@@ -525,6 +525,12 @@ recap and the transcript file. `/continue <id>` does it inside a chat, and **Con
 the browser's Sessions view. It works for sessions from the directory genaicode runs in (`-C`) or below it, in the
 stores genaicode can read conversations from (every agent `genaicode sessions` lists locally, except Cursor).
 
+When `run --from` reaches Antigravity on personal or unknown authentication, it prints the handoff
+for you to review and paste. The command exits with status 1 because the task still needs a person.
+With `--json`, the `handoff-draft` event contains the destination agent and prompt.
+In chat, if another agent fails after accepting follow-up instructions, you can review the combined
+request before retrying on that Antigravity login.
+
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="media/screenshots/chat-terminal.png">
