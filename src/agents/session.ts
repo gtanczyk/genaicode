@@ -887,6 +887,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         questions: [
           {
             id: 'handoff',
+            header: 'Handoff',
             question: `Send this exact text to ${next.name}?\n\n${draft}`,
             options: [{ label: 'Cancel' }, { label }],
           },
