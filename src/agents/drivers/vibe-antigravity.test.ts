@@ -7,6 +7,7 @@ import type { AgentEvent } from '../types.js';
 import {
   antigravity,
   antigravityAcpArgs,
+  antigravityAuthMissing,
   antigravityArgs,
   antigravityInput,
   antigravityMcpServers,
@@ -51,7 +52,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
   log.calls.push({ method: msg.method, params: msg.params });
   if (msg.method === 'initialize') {
-    return send({ id: msg.id, result: { protocolVersion: 1 } });
+    const authMethods = mode === 'key-only' ? [{ id: 'gemini-api-key', name: 'Gemini API key' }] : undefined;
+    return send({ id: msg.id, result: { protocolVersion: 1, ...(authMethods ? { authMethods } : {}) } });
   }
   if (msg.method === 'authenticate') {
     return mode === 'refuse-auth'
@@ -151,6 +153,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 `,
 );
 const agyBin = join(dir, 'agy');
+const vertex = { GOOGLE_CLOUD_PROJECT: 'test-project', GOOGLE_CLOUD_LOCATION: 'us-central1' };
 writeFileSync(agyBin, `#!${process.execPath}\nimport(${JSON.stringify(acpServer)});\n`, { mode: 0o755 });
 
 function feed(parser: AgentOutputParser, values: unknown[]) {
@@ -343,6 +346,7 @@ describe('antigravity driver', () => {
       cwd: dir,
       resume: 'c-prev',
       mcpServers: servers.slice(0, 1),
+      env: { ...process.env, GEMINI_API_KEY: 'test-key' },
     }).result;
     const resumedLog = JSON.parse(resumed.text!) as { calls: Array<{ method: string; params: unknown }> };
     expect(resumedLog.calls[1]).toEqual({ method: 'authenticate', params: { methodId: 'gemini-api-key' } });
@@ -367,9 +371,30 @@ describe('antigravity driver', () => {
     const run = antigravity({ command: agyBin, authMethod: 'agent-platform' }).run({
       prompt: 'go',
       cwd: dir,
-      env: { ...process.env, FAKE_ACP_MODE: 'refuse-auth' },
+      env: { ...process.env, ...vertex, FAKE_ACP_MODE: 'refuse-auth' },
     });
     expect(await run.result).toMatchObject({ ok: false, error: expect.stringContaining('API login refused') });
+  });
+
+  it('refuses an API-billed run before a session when its key is missing or agy lacks the sign-in', async () => {
+    const bare: NodeJS.ProcessEnv = { ...process.env };
+    for (const key of ['GEMINI_API_KEY', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION']) delete bare[key];
+    const task = { prompt: 'go', cwd: dir };
+    expect(
+      await antigravity({ command: agyBin, authMethod: 'gemini-api-key' }).run({ ...task, env: bare }).result,
+    ).toMatchObject({ ok: false, error: expect.stringContaining('GEMINI_API_KEY') });
+    expect(
+      await antigravity({ command: agyBin, authMethod: 'agent-platform' }).run({ ...task, env: bare }).result,
+    ).toMatchObject({ ok: false, error: expect.stringContaining('GOOGLE_CLOUD_PROJECT') });
+    expect(antigravityAuthMissing('agent-platform', vertex)).toBeUndefined();
+    expect(antigravityAuthMissing(undefined, {})).toBeUndefined();
+    // This agy lists its sign-ins and has no Vertex one: nothing falls back to the saved login.
+    const other = await antigravity({ command: agyBin, authMethod: 'agent-platform' }).run({
+      ...task,
+      env: { ...process.env, ...vertex, FAKE_ACP_MODE: 'key-only' },
+    }).result;
+    expect(other).toMatchObject({ ok: false, error: expect.stringContaining('does not offer the "agent-platform"') });
+    expect(other.error).toContain('gemini-api-key');
   });
   it('routes ACP permission requests to onApproval and honors auto-approve / deny', async () => {
     const seen: unknown[] = [];

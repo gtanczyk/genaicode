@@ -35,14 +35,6 @@ import {
 import { isWithin, promptLine } from '../agents/sessions/files.js';
 import type { SessionSource } from '../agents/sessions/types.js';
 import type { TowerInbox, TowerDecision, TowerView } from '../agents/sessions/tower.js';
-import {
-  formatSessionUpdate,
-  label,
-  type SessionSendGate,
-  type SessionSendTarget,
-  type SessionSendUpdate,
-} from '../agents/sessions/send-tool.js';
-import type { ChatSessionRelay } from '../react/session-relay.js';
 import type {
   AgentBudget,
   AgentMode,
@@ -91,8 +83,6 @@ export interface Notice {
   afterTurn: number;
   text: string;
   tone: 'info' | 'error';
-  /** Live card for a message relayed to another session via `sessions_send`. */
-  relay?: ChatSessionRelay;
 }
 
 /** Metadata of the active conversation in `--home` mode. */
@@ -162,11 +152,6 @@ export interface ChatOptions {
   sessionSources?: readonly SessionSource[];
   /** Tools explicitly enabled by `--sessions` or `tower`, also used for local previews. */
   sessionTools?: readonly McpTool[];
-  /**
-   * Backs the agent's `sessions_send` tool (`sessionSendTool`): the first message to each other
-   * session shows as an approval, and the answer it got as a line in the chat.
-   */
-  sessionSend?: SessionSendGate;
   /** Operator inbox shared with the pack's proposal tool in this tower. */
   towerInbox?: TowerInbox;
   /** Show the first five waiting sessions as soon as the tower opens. */
@@ -211,8 +196,7 @@ export interface ChatOptions {
   /** Called when a turn fails with `failure.kind === 'auth'`, so the host can refresh agent status. */
   onAuthFailure?(agent: string): void;
   /**
-   * Called when the user opens or sends to another session (`continueSession`, `sessions_send`,
-   * tower inbox), so the host can allow files and artifacts from that session's directory.
+   * Called when the user opens or sends to another session (`continueSession`, tower inbox), so the host can allow files and artifacts from that session's directory.
    */
   onRoot?(dir: string): void;
   /**
@@ -363,20 +347,15 @@ export function createChatController(options: ChatOptions): ChatController {
   let autoApprove = options.approveAll === true;
   let notices: Notice[] = [];
   let conversationEpoch = 0;
-  let transcriptEpoch = 0;
   let switchChain: { window: string; first: number } | undefined;
-  const advanceConversation = (window?: string, keepTranscript = false) => {
+  const advanceConversation = (window?: string) => {
     switchChain = window
       ? switchChain?.window === window
         ? switchChain
         : { window, first: conversationEpoch }
       : undefined;
     conversationEpoch += 1;
-    if (!keepTranscript) transcriptEpoch = conversationEpoch;
   };
-  let contextEpoch = 0;
-  const relayNotices = new Map<number, number>();
-  const relayEpochs = new Map<number, { conversation: number; context: number }>();
   let closed = false;
   const session = createAgentSession({
     initialUsage: options.initialUsage,
@@ -623,13 +602,11 @@ export function createChatController(options: ChatOptions): ChatController {
     userSelectedAgent = true;
     if (agent.name === session.get().agent) {
       if (selectOptions?.fresh) {
-        contextEpoch += 1;
         session.setAgent(agent, { handoff: false });
         notice(`Still ${name}. New agent session, no context.`);
       }
       return true;
     }
-    if (selectOptions?.fresh) contextEpoch += 1;
     session.setAgent(agent, { handoff: !selectOptions?.fresh });
     const choice = agents.find((candidate) => candidate.name === name);
     const missing = choice?.installed ? '' : ` Its CLI (${agent.command}) is not on PATH.`;
@@ -719,8 +696,6 @@ export function createChatController(options: ChatOptions): ChatController {
       if (ok) {
         advanceConversation(window);
         autoApprove = options.approveAll === true;
-        contextEpoch += 1;
-        relayNotices.clear();
         notices = [];
         if (conversation) {
           recoveredDraft = undefined;
@@ -797,8 +772,6 @@ export function createChatController(options: ChatOptions): ChatController {
         if (ok) {
           advanceConversation(window);
           autoApprove = options.approveAll === true;
-          contextEpoch += 1;
-          relayNotices.clear();
           if (lead) session.setAgent(lead, { handoff: false });
           notices = [];
           conversation = {
@@ -908,8 +881,6 @@ export function createChatController(options: ChatOptions): ChatController {
       if (ok) {
         advanceConversation(window);
         autoApprove = options.approveAll === true;
-        contextEpoch += 1;
-        relayNotices.clear();
         if (lead) session.setAgent(lead, { handoff: false });
         notices = [];
         conversation = { id: options.chatId ?? randomUUID(), cwd, origin: 'project' };
@@ -994,13 +965,10 @@ export function createChatController(options: ChatOptions): ChatController {
             ...(from.replace ? { replace: true } : {}),
           });
           if (ok) {
-            // Keep visible live relay cards updating in a retained transcript, but suppress context delivery.
-            contextEpoch += 1;
-            advanceConversation(window, !from.replace);
+            advanceConversation(window);
             if (from.replace) {
               // Another chat, not more of this one: nothing of the chat that is left stays on screen.
               autoApprove = options.approveAll === true;
-              relayNotices.clear();
               notices = [];
             }
           }
@@ -1067,8 +1035,6 @@ export function createChatController(options: ChatOptions): ChatController {
         if (ok) {
           advanceConversation(window);
           autoApprove = options.approveAll === true;
-          contextEpoch += 1;
-          relayNotices.clear();
           notices = [];
           conversation = {
             id: options.chatId ?? saved?.id ?? randomUUID(),
@@ -1175,103 +1141,6 @@ export function createChatController(options: ChatOptions): ChatController {
       notice(plainSessionText(`${heading}\n${errorText(error)}`), 'error');
     }
   };
-  let sends = 0;
-  const isLiveRelay = (item: Notice) => item.relay?.status === 'queued' || item.relay?.status === 'working';
-  const upsertRelay = (update: SessionSendUpdate) => {
-    if (closed) return;
-    let epochs = relayEpochs.get(update.id);
-    if (!epochs) {
-      epochs = { conversation: transcriptEpoch, context: contextEpoch };
-      relayEpochs.set(update.id, epochs);
-    } else if (epochs.conversation !== transcriptEpoch) {
-      return;
-    }
-    const reply =
-      update.reply !== undefined
-        ? plainSessionText(
-            update.reply.length > MAX_RELAY_REPLY
-              ? `${update.reply.slice(0, MAX_RELAY_REPLY).trimEnd()}\n\n… (reply truncated)`
-              : update.reply,
-          )
-        : undefined;
-    const error = update.error !== undefined ? plainSessionText(update.error) : undefined;
-    const relay: ChatSessionRelay = {
-      agent: plainSessionText(update.target.agent),
-      sessionId: update.target.id,
-      ...(update.target.title ? { title: plainSessionText(update.target.title) } : {}),
-      cwd: plainSessionText(update.target.cwd),
-      prompt: plainSessionText(update.text),
-      status: update.status,
-      startedAt: update.startedAt,
-      ...(update.endedAt !== undefined ? { endedAt: update.endedAt } : {}),
-      ...(update.tool ? { tool: plainSessionText(update.tool) } : {}),
-      ...(update.activity ? { activity: plainSessionText(update.activity) } : {}),
-      ...(reply !== undefined ? { reply } : {}),
-      ...(error !== undefined ? { error } : {}),
-    };
-    const tone: Notice['tone'] = update.status === 'failed' ? 'error' : 'info';
-    const text = relayFallbackText(update.target, relay);
-    const currentTurns = session.get().turns.length;
-    const settled = update.status === 'answered' || update.status === 'failed';
-    if (update.status === 'answered' || update.status === 'failed') {
-      if (update.target.cwd) options.onRoot?.(update.target.cwd);
-      relayEpochs.delete(update.id);
-      if (epochs.context === contextEpoch) {
-        session.addContext(
-          formatSessionUpdate({
-            target: update.target,
-            status: update.status,
-            ...(update.reply !== undefined ? { reply: update.reply } : {}),
-            ...(update.error !== undefined ? { error: update.error } : {}),
-          }),
-        );
-      }
-    }
-    const existingId = relayNotices.get(update.id);
-    if (existingId !== undefined) {
-      const index = notices.findIndex((item) => item.id === existingId);
-      if (index >= 0) {
-        const prior = notices[index]!;
-        // Keep settled notices append-only (Ink <Static> prints newly appended items by index)
-        // and land chronologically at the bottom if turns or other settled notices came after.
-        const hasSettledAfter = notices.slice(index + 1).some((item) => !isLiveRelay(item));
-        const moved = settled && (currentTurns > prior.afterTurn || hasSettledAfter);
-        const nextItem: Notice = {
-          id: prior.id,
-          afterTurn: moved ? Math.max(prior.afterTurn, currentTurns) : prior.afterTurn,
-          text,
-          tone,
-          relay,
-        };
-        notices = moved
-          ? [...notices.slice(0, index), ...notices.slice(index + 1), nextItem]
-          : notices.map((item, i) => (i === index ? nextItem : item));
-        if (settled) relayNotices.delete(update.id);
-        publish();
-        return;
-      }
-    }
-    const id = nextNotice++;
-    if (!settled) relayNotices.set(update.id, id);
-    notices = [...notices, { id, afterTurn: currentTurns, text, tone, relay }].slice(-200);
-    publish();
-  };
-  const offSend = options.sessionSend?.attach({
-    confirm: async (target, text, { queued } = {}) => {
-      const ok =
-        (await session.ask({
-          id: `sessions-send-${++sends}`,
-          kind: 'other',
-          summary: plainSessionText(
-            `${queued ? 'Queue for' : 'Send to'} ${label(target)} (${target.cwd})${queued ? ', after its current turn' : ''}:\n${text}`,
-          ),
-          detail: { tool: 'sessions_send', target, text, ...(queued ? { queued } : {}) },
-        })) === 'approve';
-      if (ok && target.cwd) options.onRoot?.(target.cwd);
-      return ok;
-    },
-    update: upsertRelay,
-  });
   if (options.startupNotice) notice(options.startupNotice);
   if (options.waitingOnStart) {
     void showIndex('sessions_waiting', { limit: 5 }, 'Use /waiting [project] to refresh or /read <id> to preview.');
@@ -1446,8 +1315,7 @@ export function createChatController(options: ChatOptions): ChatController {
           return 'ok';
         case 'new':
           switchSeq += 1;
-          advanceConversation(undefined, true);
-          contextEpoch += 1;
+          advanceConversation();
           session.reset();
           notice('Next prompt starts a new agent session.');
           return 'ok';
@@ -1551,31 +1419,12 @@ export function createChatController(options: ChatOptions): ChatController {
       clearInterval(inboxTimer);
       offInbox?.();
       if (!options.sharedInbox) inbox?.close();
-      relayNotices.clear();
-      relayEpochs.clear();
-      offSend?.();
       stopShells();
       unsubscribe();
       listeners.clear();
       session.close();
     },
   };
-}
-
-const MAX_RELAY_REPLY = 16_000;
-
-function relayFallbackText(target: SessionSendTarget, relay: ChatSessionRelay): string {
-  const who = plainSessionText(label(target));
-  switch (relay.status) {
-    case 'queued':
-      return `${who} is working: the message goes when its current turn ends.`;
-    case 'working':
-      return `${who} is working on the message.`;
-    case 'failed':
-      return `${who} did not take the message: ${relay.error ?? 'failed'}`;
-    case 'answered':
-      return relay.reply ? `${who} answered:\n${relay.reply}` : `${who} took the message.`;
-  }
 }
 
 /** Stored transcripts may contain terminal controls. Keep only display text, tabs and newlines. */

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { claude, claudeArgs, claudeTakesPartialMessages } from './claude.js';
+import { claude, claudeApiBilling, claudeArgs, claudeTakesPartialMessages } from './claude.js';
 import type { AgentEvent } from '../types.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'genaicode-claude-stream-'));
@@ -89,6 +89,20 @@ describe('claude() streaming', () => {
       expect(await run(task).result).toMatchObject({ ok: false, error: expect.stringContaining('ANTHROPIC_API_KEY') });
     }
     expect(claudeArgs(task, { apiKeyOnly: true })).toContain('--bare');
+  });
+
+  it('takes a cloud provider as API billing and keeps the project instructions in bare mode', () => {
+    expect(claudeApiBilling({ CLAUDE_CODE_OAUTH_TOKEN: 'subscription' })).toBe(false);
+    expect(claudeApiBilling({ ANTHROPIC_API_KEY: ' ' })).toBe(false);
+    expect(claudeApiBilling({ ANTHROPIC_API_KEY: 'k' })).toBe(true);
+    expect(claudeApiBilling({ CLAUDE_CODE_USE_BEDROCK: '1' })).toBe(true);
+    expect(claudeApiBilling({ CLAUDE_CODE_USE_VERTEX: 'true' })).toBe(true);
+    expect(claudeApiBilling({ CLAUDE_CODE_USE_FOUNDRY: '0' })).toBe(false);
+    // Bare mode does not look for CLAUDE.md: the task directory is named, before a single-value flag.
+    const args = claudeArgs({ prompt: 'p', cwd: dir }, { apiKeyOnly: true });
+    expect(args.slice(0, 5)).toEqual(['--bare', '-p', '--verbose', '--add-dir', dir]);
+    expect(args[5]).toBe('--output-format');
+    expect(claudeArgs({ prompt: 'p', cwd: dir })).not.toContain('--add-dir');
   });
 
   it('puts the flag after the output format', () => {

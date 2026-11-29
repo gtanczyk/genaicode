@@ -2,7 +2,7 @@ import { claudeSessions } from '../sessions/claude.js';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { cliAgent, type AgentOutcome, type AgentOutputParser } from '../cli-agent.js';
 import { decideApproval, reportApproval, reportReply } from '../live-agent.js';
 import { exclusiveOption, resolvePermissions } from '../permissions.js';
@@ -29,7 +29,11 @@ export type ClaudePermissionMode =
   | (string & Record<never, never>);
 
 export interface ClaudeAgentOptions {
-  /** Use Claude's bare mode (explicit API credentials) for both work and text reviews. */
+  /**
+   * Use Claude's bare mode for both work and text reviews: `ANTHROPIC_API_KEY`, or Bedrock, Vertex
+   * or Foundry (`CLAUDE_CODE_USE_BEDROCK` and the like), never the saved login. Bare mode skips
+   * user hooks and plugins; the task directory is added so its `CLAUDE.md` still applies.
+   */
   apiKeyOnly?: boolean;
   /** Executable name or path. Default `claude`. */
   command?: string;
@@ -348,8 +352,11 @@ export function claude(options: ClaudeAgentOptions = {}): CodingAgent {
     input,
     createParser: createClaudeParser,
     env: (env) => {
-      if (options.apiKeyOnly) requireClaudeApiKey(env);
+      if (options.apiKeyOnly) requireClaudeApiBilling(env);
       const child: NodeJS.ProcessEnv = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
+      // API billing may go through a gateway or a cloud provider, which need their own settings.
+      if (options.apiKeyOnly)
+        for (const [key, value] of Object.entries(env)) if (API_BILLING_ENV.test(key)) child[key] = value;
       for (const key of [
         'PATH',
         'HOME',
@@ -415,8 +422,20 @@ async function savedClaudeMode(
   }
 }
 
-function requireClaudeApiKey(env: NodeJS.ProcessEnv) {
-  if (!env.ANTHROPIC_API_KEY?.trim()) throw new Error('Claude automation requires ANTHROPIC_API_KEY.');
+const API_BILLING_ENV = /^(ANTHROPIC_|AWS_|AZURE_|GOOGLE_|CLAUDE_CODE_USE_|CLAUDE_CODE_SKIP_|CLOUD_ML_REGION$)/;
+const CLAUDE_CLOUD_PROVIDERS = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'];
+
+/** Whether the environment selects API billing for Claude Code: an API key, or a cloud provider. */
+export function claudeApiBilling(env: NodeJS.ProcessEnv): boolean {
+  const on = (value: string | undefined) => !!value?.trim() && !/^(0|false|no|off)$/i.test(value.trim());
+  return !!env.ANTHROPIC_API_KEY?.trim() || CLAUDE_CLOUD_PROVIDERS.some((key) => on(env[key]));
+}
+
+function requireClaudeApiBilling(env: NodeJS.ProcessEnv) {
+  if (!claudeApiBilling(env))
+    throw new Error(
+      'Claude automation requires ANTHROPIC_API_KEY, or CLAUDE_CODE_USE_BEDROCK, CLAUDE_CODE_USE_VERTEX or CLAUDE_CODE_USE_FOUNDRY.',
+    );
 }
 
 /** Write the task's MCP servers to a private temp file, so header secrets stay out of argv. */
@@ -428,7 +447,7 @@ async function prepareClaude(
   sessionModes?: ReadonlyMap<string, AgentMode>,
   partialMessages = false,
 ): Promise<PreparedRun> {
-  if (options.apiKeyOnly) requireClaudeApiKey(task.env ?? process.env);
+  if (options.apiKeyOnly) requireClaudeApiBilling(task.env ?? process.env);
   if (task.mode !== undefined && task.mode !== 'default' && task.mode !== 'plan')
     throw new Error(`Invalid task.mode for claude: ${JSON.stringify(task.mode)}. Expected 'default' or 'plan'.`);
   const permissions = resolvePermissions(task.permissions);
@@ -533,6 +552,8 @@ export function claudeArgs(
 ): string[] {
   const args = [...(options.apiKeyOnly ? ['--bare'] : []), '-p', '--verbose'];
   // Multi-value flags come first: a single-value flag must follow them before the prompt.
+  // Bare mode does not look for CLAUDE.md; a directory named here has its own read.
+  if (options.apiKeyOnly && task.cwd) args.push('--add-dir', resolve(task.cwd));
   if (mcpConfigPath) args.push('--mcp-config', mcpConfigPath);
   if (mcpConfigPath && options.strictMcpConfig) args.push('--strict-mcp-config');
   const allowMcp = options.allowMcpTools ?? true;

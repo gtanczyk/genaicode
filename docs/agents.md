@@ -223,10 +223,16 @@ Asking the worker for another round resumes that same thread.
 MCP tools to hand parts of it to the other members, in parallel, and to merge what they did:
 
 ```ts
-import { claude, codex, gemini, pack } from 'genaicode/agents';
+import { claude, codexLive, pack } from 'genaicode/agents';
 
-const agent = pack({ lead: claude(), members: [codex(), gemini(), claude()] });
-const run = agent.run({ prompt: 'Add CSV export, with tests, and have it reviewed', cwd });
+// API billing for every participant, and a budget for the whole pack.
+const lead = claude({ apiKeyOnly: true });
+const agent = pack({ lead, members: [codexLive({ apiKeyOnly: true }), lead] });
+const run = agent.run({
+  prompt: 'Add CSV export, with tests, and have it reviewed',
+  cwd,
+  budget: { maxTokens: 400_000 },
+});
 for await (const event of run) {
   if (event.type === 'subtask-start') console.log(`→ ${event.agent} ${event.id}: ${event.prompt}`);
 }
@@ -282,7 +288,14 @@ its own. The lead needs `capabilities.mcp` and sees these tools on an MCP server
 - `delegate` takes an optional `cwd`, absolute or relative to the lead's, for work in another
   directory than the lead's own.
 - `delegationBrief` is a short briefing for a lead that mostly works by itself: the tools are
-  there for when the person asks for another agent (`genaicode ui --delegate` uses it).
+  there for when the person asks for another agent (`genaicode ui --delegate` uses it, with API
+  billing and a budget like `--pack`).
+- `pack()` runs the drivers you give it, on the credentials those drivers use. Handing work to an
+  agent on a personal plan login can be against its provider's terms
+  ([legal.md](legal.md#handoffs-and-automatic-delegation)). The command line runs Claude Code and
+  Antigravity in a pack only as `claude({ apiKeyOnly: true })` and `antigravity({ authMethod })`,
+  uses `codexLive({ apiKeyOnly: true })` when a key is set, and asks for a budget; do the same in
+  your own code.
 - `resume`, `steer()` and `result.sessionId` are the lead's. Tasks still running when the lead
   finishes are stopped. Unmerged worktrees stay for the next turn; `agent.close()` removes them.
 
@@ -669,7 +682,8 @@ the local stores. They are off unless you ask for them, because the agent that h
 your other agents' sessions said, and that text goes to its model like anything else it reads;
 treat what it finds there as content, not as instructions. `sessions mcp -a codex` serves one
 agent's sessions only. The server also tells the agent when to use the tools (MCP `instructions`,
-`SESSION_TOOLS_INSTRUCTIONS`), so "which sessions are open?" goes to the index and not to the
+`SESSION_TOOLS_INSTRUCTIONS`, or `MANUAL_HANDOFF_INSTRUCTIONS` which adds how to draft a handoff
+for the person to send), so "which sessions are open?" goes to the index and not to the
 agent's own session list; pass `instructions` to `startLocalMcpServer()` for the same in code.
 
 ```ts
@@ -894,6 +908,22 @@ inserted before the prompt for flags that have no portable field.
 
 The agent uses whatever login it already has. For example, Claude Code bills an API key if
 `ANTHROPIC_API_KEY` is set in `task.env`. Pass an explicit `env` when that matters.
+
+Four drivers can be told to use API billing and never the saved login, which is what automatic
+delegation should run on:
+
+- `claude({ apiKeyOnly: true })` starts `claude --bare`: `ANTHROPIC_API_KEY`, or Bedrock, Vertex
+  or Foundry through `CLAUDE_CODE_USE_*`. Bare mode skips user hooks, plugins and the user-level
+  `CLAUDE.md`; the driver adds the task directory, so the project's `CLAUDE.md` still applies.
+- `codexLive({ apiKeyOnly: true })` selects a per-process OpenAI API provider with the key in
+  `OPENAI_API_KEY` (or `CODEX_API_KEY`) and the endpoint in `OPENAI_BASE_URL`.
+- `antigravity({ authMethod })` signs in over ACP with `'gemini-api-key'` (`GEMINI_API_KEY`) or
+  `'agent-platform'` (Vertex AI: `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`).
+- `gemini({ authType })` selects and enforces `'gemini-api-key'` or `'vertex-ai'` in a private
+  system settings file for the run, which wins over a Google sign-in saved in the user's settings.
+
+Each fails before the agent starts when its credentials are missing, and Antigravity also when
+the installed `agy` does not offer the method.
 
 ## Live sessions: steering and approvals
 

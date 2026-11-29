@@ -50,7 +50,6 @@ import { Markdown, readFileLinkPosition, type FilePosition } from './markdown.js
 import { RevealRegistry, RevealTurn, useReveal, useRevealRegistry } from './reveal.js';
 import { MissionStrip, type MissionStripProps } from './mission-strip.js';
 import { PackTasks, type PackActionHandler } from './pack-tasks.js';
-import { SessionRelayCard, type ChatSessionRelay } from './session-relay.js';
 import {
   artifactKindLabel,
   ArtifactSubmitBar,
@@ -68,8 +67,6 @@ export interface ChatNotice {
   afterTurn: number;
   text: ReactNode;
   tone?: 'info' | 'error';
-  /** Live card for a message relayed to another session (`sessions_send`). */
-  relay?: ChatSessionRelay;
 }
 
 /** A command the composer offers to complete. */
@@ -289,8 +286,7 @@ export function AgentChat(props: AgentChatProps) {
   const [draft, setDraft] = useState(props.initialDraft?.text ?? '');
   const input = useRef<HTMLTextAreaElement>(null);
   const running = state?.status === 'running';
-  const relayWorking = !!props.notices?.some((notice) => notice.relay?.status === 'working');
-  const now = useNow(running || relayWorking);
+  const now = useNow(running);
 
   useLayoutEffect(() => {
     const el = input.current;
@@ -493,27 +489,14 @@ export function AgentChat(props: AgentChatProps) {
 
   // Notices sit after the turn that was last when they were posted.
   const items: ReactNode[] = [];
-  const toolName = props.formatToolName ?? toolLabel;
   const notices = [...(props.notices ?? [])].sort((a, b) => a.afterTurn - b.afterTurn);
   const flush = (upTo: number) => {
     while (notices.length && notices[0].afterTurn <= upTo) {
       const notice = notices.shift()!;
       items.push(
-        notice.relay ? (
-          <SessionRelayCard
-            key={`n${notice.id}`}
-            relay={notice.relay}
-            cwd={state.cwd}
-            now={now}
-            toolName={toolName}
-            imageUrl={props.imageUrl}
-            remoteImages={props.remoteImages}
-          />
-        ) : (
-          <div key={`n${notice.id}`} className={`gc-notice${notice.tone === 'error' ? ' gc-err' : ''}`}>
-            {notice.text}
-          </div>
-        ),
+        <div key={`n${notice.id}`} className={`gc-notice${notice.tone === 'error' ? ' gc-err' : ''}`}>
+          {notice.text}
+        </div>,
       );
     }
   };
@@ -583,7 +566,7 @@ export function AgentChat(props: AgentChatProps) {
           ? `${lastEntry.message}:${lastEntry.plan?.length ?? 0}`
           : '';
   const lastNotice = props.notices?.at(-1);
-  const scrollSignal = `${conversation}:${state.turns.length}:${lastTurn?.id ?? ''}:${lastTurn?.entries.length ?? 0}:${lastEntry?.kind ?? ''}:${lastEntryTail}:${lastTurn?.result?.status ?? ''}:${state.approvals.length}:${state.queued.length}:${props.notices?.length ?? 0}:${lastNotice?.id ?? ''}:${lastNotice?.relay?.status ?? ''}:${lastNotice?.relay?.reply?.length ?? 0}:${hasFooter}`;
+  const scrollSignal = `${conversation}:${state.turns.length}:${lastTurn?.id ?? ''}:${lastTurn?.entries.length ?? 0}:${lastEntry?.kind ?? ''}:${lastEntryTail}:${lastTurn?.result?.status ?? ''}:${state.approvals.length}:${state.queued.length}:${props.notices?.length ?? 0}:${lastNotice?.id ?? ''}:${hasFooter}`;
   const { ref: scroller, onScroll, follow } = useFollowScroll(scrollSignal, 80);
 
   const placeholder =

@@ -19,11 +19,12 @@ import {
   validateTeam,
   type ProjectTeams,
   type PackProfile,
+  type TeamProblem,
 } from '../agents/pack-profile.js';
 import { codexLive } from '../agents/drivers/codex-live.js';
 import { museLive } from '../agents/drivers/muse-live.js';
 import { sendSession } from '../agents/sessions/send.js';
-import { automationAgents } from './automation-agents.js';
+import { automationProblem, automationRoster } from './automation-agents.js';
 import { detachSend } from './detach-send.js';
 import { ago, resumeCommand } from '../ui/sessions.js';
 import type { AgentTools, AgentToolsListing } from '../ui/agent-tools.js';
@@ -366,6 +367,9 @@ Notify options:
 Chat and UI options:
   -a, --agent <name>      Agent to start with (default: the first installed one; with --pack, the lead)
       --pack [lead:list]  Enable API-billed delegation for a project team or named roster, e.g. claude:codex.
+                          A team nobody named takes the agents with an API key set. Name an agent to
+                          run it on its own sign-in (codex, copilot, opencode, muse); claude and
+                          antigravity always need API billing.
                           Requires --max-tokens (or --max-cost for a Claude-only team).
       --max-parallel <n>  Delegated tasks that can run at once with --pack (default: 4)
       --max-tasks <n>     Most delegated tasks started in one lead turn (default: 25)
@@ -818,6 +822,18 @@ async function runUi(
   if (!cli.agents) agents = interactiveAgents(agents, { agentMcp: options.agentMcp });
   // Sessions are read from every agent's store, not only from the agents this chat can run.
   const indexed = agentSessionSources(agents);
+  // Why a named agent cannot take part in automatic delegation in this launch.
+  let teamProblem: TeamProblem = () => undefined;
+  // Agents that join a team nobody named: the ones billed through a key set for this launch. An
+  // agent on its own sign-in takes part only when the person names it.
+  const unprompted = new Set<string>();
+  // Agents that report no token usage: the budget cannot stop them, so they join only by name.
+  const unmetered = new Set<string>();
+  const refused = (names: readonly (string | undefined)[]) => {
+    const reason = names.map((name) => name && teamProblem(name)).find(Boolean);
+    if (reason) cli.stderr.write(`${reason}\n`);
+    return !!reason;
+  };
   if (options.pack || options.delegate) {
     if (!options.budget?.maxTokens && !options.budget?.maxCostUsd) {
       cli.stderr.write(
@@ -825,11 +841,21 @@ async function runUi(
       );
       return EXIT_USAGE;
     }
-    agents = cli.automationAgents ?? automationAgents(cli.env, options.agentMcp);
-    if (!options.budget.maxTokens) agents = agents.filter((agent) => agent.name === 'claude');
+    const roster = cli.automationAgents
+      ? cli.automationAgents.map((agent) => ({ agent, billing: 'api' as const, metered: true }))
+      : automationRoster(cli.env, options.agentMcp);
+    const billed = roster.map((entry) => entry.agent);
+    agents = options.budget.maxTokens ? billed : billed.filter((agent) => agent.name === 'claude');
+    for (const entry of roster) {
+      if (!entry.metered) unmetered.add(entry.agent.name);
+      else if (entry.billing === 'api') unprompted.add(entry.agent.name);
+    }
+    teamProblem = (name) => automationProblem(name, billed, options.budget);
     if (!agents.length) {
       cli.stderr.write(
-        'Automatic delegation requires API billing for the lead and workers. Configure ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or Vertex project and location. Use --max-tokens for a mixed team.\n',
+        billed.length
+          ? '--max-cost limits a team of Claude only, and Claude needs ANTHROPIC_API_KEY here. Add --max-tokens for other agents.\n'
+          : 'No agent is available for automatic delegation. For manual handoffs use ui --sessions.\n',
       );
       return EXIT_USAGE;
     }
@@ -858,7 +884,7 @@ async function runUi(
         saved = options.noProject ? undefined : await readPackProfile(await packRoot(launchCwd));
         if (saved) {
           if (options.agent) saved.lead = options.agent;
-          validateTeam(saved, choices);
+          validateTeam(saved, choices, teamProblem);
         }
       } catch (error) {
         cli.stderr.write(
@@ -866,9 +892,11 @@ async function runUi(
         );
         return EXIT_USAGE;
       }
-      const installed = choices.filter((choice) => choice.installed).map((choice) => member(choice.name));
+      const installed = choices
+        .filter((choice) => choice.installed && unprompted.has(choice.name))
+        .map((choice) => member(choice.name));
       if (options.agent !== undefined) {
-        if (!knownAgents(cli, agents, [options.agent], '--agent')) return EXIT_USAGE;
+        if (refused([options.agent]) || !knownAgents(cli, agents, [options.agent], '--agent')) return EXIT_USAGE;
         lead = member(options.agent);
       } else if (saved) {
         lead = member(saved.lead);
@@ -880,7 +908,9 @@ async function runUi(
             .map((agent) => agent.name)
             .join(', ');
           const hint = mcpNames ? ` (needs one of: ${mcpNames})` : '';
-          cli.stderr.write(`No installed agent with MCP support found for --pack${hint}.\n`);
+          cli.stderr.write(
+            `No installed agent with MCP support found for --pack${hint}. A team nobody named takes only agents on API billing: set a key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY...), or name the team, e.g. --pack codex:copilot, to run agents on their own sign-in.\n`,
+          );
           return EXIT_USAGE;
         }
         lead = picked;
@@ -892,7 +922,8 @@ async function runUi(
       members = saved ? saved.members.map(member) : installed.includes(lead) ? installed : [lead, ...installed];
       startupNotice = `${saved ? 'Project pack' : 'Pack'}: ${lead.name} leads · members: ${members.map((agent) => agent.name).join(', ')}.`;
     } else {
-      if (!knownAgents(cli, agents, [spec.lead, ...spec.members], '--pack')) return EXIT_USAGE;
+      const named = [spec.lead, ...spec.members];
+      if (refused(named) || !knownAgents(cli, agents, named, '--pack')) return EXIT_USAGE;
       lead = member(spec.lead);
       if (!lead.capabilities.mcp) {
         cli.stderr.write(`Agent "${lead.name}" cannot lead a pack because it does not support MCP.\n`);
@@ -900,11 +931,23 @@ async function runUi(
       }
       members = spec.members.map(member);
     }
+    // The team is what this launch runs: an agent nobody put in it is not offered or messaged.
+    const teamAgents = [...new Set([lead, ...members])];
+    const unlimited = teamAgents.filter((agent) => unmetered.has(agent.name)).map((agent) => agent.name);
+    if (unlimited.length)
+      cli.stderr.write(
+        `${unlimited.join(', ')} ${unlimited.length > 1 ? 'report' : 'reports'} no token usage: the session budget cannot limit ${unlimited.length > 1 ? 'their' : 'its'} work.\n`,
+      );
     if (options.sessions) {
-      sessionAgents = packAgents;
-      towerInbox = new TowerInbox(sessionAgents, cli.env);
+      sessionAgents = teamAgents;
+      towerInbox = new TowerInbox(sessionAgents, cli.env, indexed);
     }
-    profiles = projectTeams(choices, cli.env, { lead: lead.name, members: members.map((agent) => agent.name) });
+    profiles = projectTeams(
+      choices,
+      cli.env,
+      { lead: lead.name, members: members.map((agent) => agent.name) },
+      teamProblem,
+    );
     const projectDir = await fs.realpath(launchCwd).catch(() => launchCwd);
     const command = options.verify ?? (await npmTestCommand(projectDir));
     const team = pack({
@@ -928,7 +971,7 @@ async function runUi(
           }
         : undefined,
     });
-    agents = [team, ...agents];
+    agents = [team, ...teamAgents];
     initial = team.name;
   } else if (options.delegate) {
     if (options.mcpServers.some((server) => server.name === 'pack')) {
@@ -938,14 +981,21 @@ async function runUi(
     // Each agent that takes MCP servers keeps its name and may hand work to any installed helper.
     // `pack()` checks `findExecutable()` per run, so agents installed after startup join without a restart.
     const helpers = agents;
+    if (refused([options.agent])) return EXIT_USAGE;
+    if (!unprompted.size) {
+      cli.stderr.write(
+        '--delegate hands work to agents on API billing, and none has its key set (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY...). To run agents on their own sign-in, name them with --pack, e.g. --pack codex:copilot.\n',
+      );
+      return EXIT_USAGE;
+    }
     const choices = profileChoices(helpers, cli.env);
-    profiles = projectTeams(choices, cli.env);
+    profiles = projectTeams(choices, cli.env, undefined, teamProblem);
     const homeCwd = options.noProject ? await fs.realpath(launchCwd).catch(() => launchCwd) : undefined;
     const projectTeam = async (directory: string) =>
       directory === homeCwd ? undefined : readPackProfile(await packRoot(directory));
     projectLead = async (directory) => {
       const saved = await projectTeam(directory);
-      if (saved) validateTeam(saved, profileChoices(helpers, cli.env));
+      if (saved) validateTeam(saved, profileChoices(helpers, cli.env), teamProblem);
       return saved?.lead;
     };
     agents = agents.map((agent) =>
@@ -959,8 +1009,14 @@ async function runUi(
             operatorMerge: true,
             projectMembers: async (directory) => {
               const saved = await projectTeam(directory);
-              if (saved) validateTeam({ lead: agent.name, members: saved.members }, profileChoices(helpers, cli.env));
-              return saved?.members;
+              if (saved)
+                validateTeam(
+                  { lead: agent.name, members: saved.members },
+                  profileChoices(helpers, cli.env),
+                  teamProblem,
+                );
+              // No saved team: the agents with a key, never one on its own sign-in.
+              return saved?.members ?? [...unprompted];
             },
             readLimits: knownLimits,
           })
@@ -1009,6 +1065,21 @@ async function runUi(
       return EXIT_USAGE;
     }
   }
+  if (options.delegate && !initial) {
+    // Nobody chose an agent: the chat starts on one billed through a key, never on a sign-in.
+    const start = detectAgents(agents, cli.env).find(
+      ({ agent, path }) => path && agent.capabilities.mcp && unprompted.has(agent.name),
+    );
+    if (!start) {
+      cli.stderr.write(
+        `No installed agent with MCP support on API billing can start --delegate (${[...unprompted].join(', ')}). Choose the agent with -a.\n`,
+      );
+      return EXIT_USAGE;
+    }
+    initial = start.agent.name;
+  }
+  if (options.delegate && initial && unmetered.has(initial))
+    cli.stderr.write(`${initial} reports no token usage: the session budget cannot limit its work.\n`);
   const ui = await (cli.loadUi ?? loadBundledUi)();
   // `--sessions`: the index of every agent's sessions, as tools of the agent in this chat.
   // Session discovery and handoff drafts do not dispatch another turn.
@@ -1178,7 +1249,7 @@ function mcpSetup(cli: CliEnvironment, packageRoot: string) {
 
 /**
  * Settings › Agents: the same as `genaicode mcp install|uninstall -a <agent>`, for the agents whose
- * CLI is found. Updating a registration drops the legacy `--send` flag.
+ * CLI is found. A registration with the legacy `--send` flag shows as needing an update, which drops it.
  */
 function agentTools(cli: CliEnvironment, packageRoot: string): AgentTools {
   const list = async (): Promise<AgentToolsListing> => {
@@ -1236,9 +1307,7 @@ async function manageMcp(
           continue;
         }
         const status = await installMcp(agent, options);
-        cli.stdout.write(
-          `${agent}: MCP server "genaicode" added to ${status.file}${status.send ? ', legacy --send (read-only)' : ''}\n`,
-        );
+        cli.stdout.write(`${agent}: MCP server "genaicode" added to ${status.file}\n`);
       } else if (command.action === 'uninstall') {
         const removed = await uninstallMcp(agent, options);
         const file = (await mcpInstallStatus(agent, options)).file;
@@ -1249,8 +1318,10 @@ async function manageMcp(
           ? 'not installed'
           : status.current
             ? 'installed'
-            : 'installed by another genaicode: run "genaicode mcp install"';
-        cli.stdout.write(`${agent}: ${state}${status.send ? ', legacy --send (read-only)' : ''}  ${status.file}\n`);
+            : status.send
+              ? 'installed with the old --send flag (read-only now): run "genaicode mcp install" to remove it'
+              : 'installed by another genaicode: run "genaicode mcp install"';
+        cli.stdout.write(`${agent}: ${state}  ${status.file}\n`);
       }
     } catch (error) {
       failed = true;

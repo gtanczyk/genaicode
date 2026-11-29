@@ -16,7 +16,7 @@ export type {
   AgentInspectorOptions,
   InspectOptions,
 } from './agents/status.js';
-export { claude, claudeArgs, claudeRateLimits, createClaudeParser } from './agents/drivers/claude.js';
+export { claude, claudeApiBilling, claudeArgs, claudeRateLimits, createClaudeParser } from './agents/drivers/claude.js';
 export { mergePermissionFlags, resolvePermissions, unsupportedPermissions, YOLO } from './agents/permissions.js';
 export type { PermissionFlags } from './agents/permissions.js';
 export { applyPermissionArgs, PERMISSION_AGENTS } from './agents/drivers/permission-args.js';
@@ -102,6 +102,7 @@ export {
   codexNotification,
   codexRateLimits,
   codexThreadPolicy,
+  codexApiKeyVariable,
   prepareCodexLive,
 } from './agents/drivers/codex-live.js';
 export type { CodexCollaborationMode, CodexLiveOptions } from './agents/drivers/codex-live.js';
@@ -198,18 +199,15 @@ export {
   openCodexServer,
   readCodexThread,
   agentMemoryFiles,
-  sessionSendMcpTool,
   cloudSessionOf,
   joinedCloudSessions,
   codexCloudSessions,
   githubCloudSessions,
   memoryTools,
   serveMcpStdio,
+  MANUAL_HANDOFF_INSTRUCTIONS,
   SESSION_TOOLS_INSTRUCTIONS,
   sessionTools,
-  formatSessionUpdate,
-  SessionSendGate,
-  sessionSendTool,
   findTopic,
   inRunDirectory,
   isAsking,
@@ -273,12 +271,6 @@ export type {
   CodexServerOptions,
   CodexSessionsVia,
   SessionToolsOptions,
-  SessionSendHandler,
-  SessionSendReply,
-  SessionSendStatus,
-  SessionSendTarget,
-  SessionSendToolOptions,
-  SessionSendUpdate,
   CodexProject,
   Topic,
   TopicFolder,
@@ -294,6 +286,7 @@ export {
   createGeminiParser,
   gemini,
   geminiArgs,
+  geminiAuthMissing,
   geminiMcpConfig,
   geminiPermissionFlags,
 } from './agents/drivers/gemini.js';
@@ -369,6 +362,7 @@ export type { VibeAgentOptions } from './agents/drivers/vibe.js';
 export {
   antigravity,
   antigravityAcpArgs,
+  antigravityAuthMissing,
   antigravityArgs,
   antigravityMcpServers,
   antigravityInput,

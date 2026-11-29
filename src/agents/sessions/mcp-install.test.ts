@@ -36,6 +36,11 @@ describe('installMcp', () => {
       const other = { command: server.command, args: ['/elsewhere/cli.js', 'sessions', 'mcp'] };
       expect(await mcpInstallStatus(agent, { env, server: other })).toMatchObject({ installed: true, current: false });
 
+      // Written with the old `--send`: this genaicode's server, due an update that drops the flag.
+      await installMcp(agent, { env, server: { ...server, args: [...server.args, '--send'] } });
+      expect(await mcpInstallStatus(agent, { env, server })).toMatchObject({ current: false, send: true });
+      expect(await installMcp(agent, { env, server })).toMatchObject({ current: true, send: false });
+
       expect(await uninstallMcp(agent, { env, server })).toBe(true);
       expect(json(file)).toEqual({ theme: 'dark', mcpServers: { docs: { url: 'https://mcp.example' } } });
       expect(await uninstallMcp(agent, { env, server })).toBe(false);

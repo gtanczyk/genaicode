@@ -240,6 +240,91 @@ describe('parseCli', () => {
       }
     }
   });
+  it('says what a named agent needs and runs an agent on its own sign-in only when it is named', async () => {
+    let launch: UiLaunch | undefined;
+    const capture = async (seen: UiLaunch) => {
+      launch = seen;
+      return 0;
+    };
+    const loadUi = async () => ({ runChat: capture, runWeb: capture });
+    const keys = { ANTHROPIC_API_KEY: 'test-key', OPENAI_API_KEY: 'test-key' };
+    const refused = async (argv: string[], env: NodeJS.ProcessEnv) => {
+      const test = environment({ argv, env: { PATH: '', ...env }, loadUi });
+      expect(await main(test.cli)).toBe(EXIT_USAGE);
+      return test.err();
+    };
+    expect(await refused(['ui', '--pack', 'claude:codex', '--max-cost', '5'], keys)).toContain(
+      'Agent "codex" needs --max-tokens',
+    );
+    const tokens = ['--max-tokens', '1000'];
+    expect(await refused(['ui', '--pack', 'claude:cursor', ...tokens], keys)).toContain('CURSOR_API_KEY');
+    expect(await refused(['ui', '--pack', 'claude:antigravity', ...tokens], keys)).toContain('GEMINI_API_KEY');
+    expect(await refused(['ui', '--pack', 'claude:codex', ...tokens], {})).toContain('ANTHROPIC_API_KEY');
+    expect(await refused(['ui', '--pack', 'claude:ghost', ...tokens], keys)).toContain('Unknown agent "ghost"');
+    expect(await refused(['ui', '--pack', '-a', 'cursor', ...tokens], keys)).toContain('CURSOR_API_KEY');
+
+    // Nobody named a team and no key is set: agents on their own sign-in do not join by themselves.
+    const signedIn = pathWith('codex', 'copilot');
+    const bare = await refused(['ui', '--pack', ...tokens], { PATH: signedIn });
+    expect(bare).toContain('API billing');
+    expect(bare).toContain('--pack codex:copilot');
+    // Named, they run, and only the team is offered.
+    const named = environment({ argv: ['ui', '--pack', 'codex:copilot', ...tokens], env: { PATH: signedIn }, loadUi });
+    expect(await main(named.cli)).toBe(EXIT_OK);
+    expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'codex', 'copilot']);
+    // With a key, a bare pack takes the agents billed through one.
+    const billed = environment({
+      argv: ['ui', '--pack', ...tokens],
+      env: { PATH: pathWith('claude', 'codex', 'copilot'), ...keys },
+      loadUi,
+    });
+    expect(await main(billed.cli)).toBe(EXIT_OK);
+    expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'claude', 'codex']);
+
+    // Mistral Vibe reports no token usage: a budget cannot stop it, so it joins only by name, with a warning.
+    const unmeteredEnv = {
+      PATH: pathWith('claude', 'vibe'),
+      ANTHROPIC_API_KEY: 'test-key',
+      MISTRAL_API_KEY: 'test-key',
+    };
+    const quiet = environment({ argv: ['ui', '--pack', ...tokens], env: unmeteredEnv, loadUi });
+    expect(await main(quiet.cli)).toBe(EXIT_OK);
+    expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'claude']);
+    const warned = environment({ argv: ['ui', '--pack', 'claude:vibe', ...tokens], env: unmeteredEnv, loadUi });
+    expect(await main(warned.cli)).toBe(EXIT_OK);
+    expect(launch!.agents.map((agent) => agent.name)).toEqual(['pack', 'claude', 'vibe']);
+    expect(warned.err()).toContain('vibe reports no token usage');
+    // With its key alone, --delegate has no agent to hand work to.
+    expect(
+      await refused(['ui', '--delegate', ...tokens], { PATH: pathWith('vibe'), MISTRAL_API_KEY: 'test-key' }),
+    ).toContain('API billing');
+
+    // --delegate starts on an agent billed through a key, not on the first installed sign-in.
+    const both = pathWith('codex', 'cursor-agent');
+    const delegate = ['ui', '--delegate', ...tokens];
+    const started = environment({ argv: delegate, env: { PATH: both, CURSOR_API_KEY: 'test-key' }, loadUi });
+    expect(await main(started.cli)).toBe(EXIT_OK);
+    expect(launch!.agent).toBe('cursor');
+    const chosen = environment({
+      argv: [...delegate, '-a', 'codex'],
+      env: { PATH: both, CURSOR_API_KEY: 'test-key' },
+      loadUi,
+    });
+    expect(await main(chosen.cli)).toBe(EXIT_OK);
+    expect(launch!.agent).toBe('codex');
+    expect(await refused(delegate, { PATH: pathWith('codex'), CURSOR_API_KEY: 'test-key' })).toContain(
+      'Choose the agent with -a',
+    );
+
+    // A saved team that names an agent without its key says so, and where the name comes from.
+    const project = mkdtempSync(join(tmpdir(), 'genaicode-team-'));
+    dirs.push(project);
+    mkdirSync(join(project, '.genaicode'));
+    writeFileSync(join(project, '.genaicode', 'pack.json'), JSON.stringify({ lead: 'claude', members: ['cursor'] }));
+    const saved = await refused(['ui', '--pack', ...tokens, '-C', project], { PATH: pathWith('claude'), ...keys });
+    expect(saved).toContain('CURSOR_API_KEY');
+    expect(saved).toContain('.genaicode/pack.json');
+  });
   it('parses --agent-mcp for chat and ui', () => {
     expect(parseCli(['ui', '--agent-mcp'])).toMatchObject({ kind: 'ui', agentMcp: true });
     expect(parseCli(['chat'])).not.toHaveProperty('agentMcp');
@@ -251,7 +336,7 @@ describe('parseCli', () => {
     const inspect = async (launch: UiLaunch) => {
       expect(launch.agent).toBe('pack');
       expect(launch.agents[0]).toMatchObject({ name: 'pack', command: lead.command });
-      expect(launch.sessionAgents).toBe(agents);
+      expect(launch.sessionAgents).toEqual(agents);
       if (launch.sessionTools) {
         expect(launch.towerInbox?.proposalTool.name).toBe('propose_session_message');
         expect(launch.sessionTools.map((t) => t.name)).not.toContain('propose_session_message');

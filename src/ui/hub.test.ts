@@ -5,7 +5,6 @@ import { expect, it, vi } from 'vitest';
 import type { AgentEvent, AgentResult, CodingAgent } from '../agents/types.js';
 import { TowerInbox } from '../agents/sessions/tower.js';
 import { scopedMcpServers } from '../agents/mcp-server.js';
-import { SessionSendGate } from '../agents/sessions/send-tool.js';
 import { ArtifactPool, createArtifactStore } from '../agents/artifacts.js';
 import { chatStore } from './chat-store.js';
 import { runWeb } from './index.js';
@@ -320,32 +319,8 @@ it('routes tools through separate capabilities on one listener and revokes only 
   }
 });
 
-it('isolates send consent and artifact contents while sharing recipient order and the memory cap', async () => {
-  const original = new SessionSendGate();
-  const first = original.fork(),
-    second = original.fork();
-  const target = { source: 'local', id: 'recipient', agent: 'helper', cwd: process.cwd() };
-  first.attach({ confirm: async () => true });
-  second.attach({ confirm: async () => false });
-  expect(await first.allow(target, 'one')).toBe(true);
-  expect(await second.allow(target, 'two')).toBe(false);
-  let finish!: () => void;
-  const held = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  const order: string[] = [];
-  const a = first.line(target, async () => {
-    order.push('first');
-    await held;
-  });
-  const b = second.line(target, async () => {
-    order.push('second');
-  });
-  await Promise.resolve();
-  expect(order).toEqual(['first']);
-  finish();
-  await Promise.all([a, b]);
-  expect(order).toEqual(['first', 'second']);
+it('isolates artifact contents while sharing the memory cap', async () => {
+  const target = { cwd: process.cwd() };
   const pool = new ArtifactPool(10);
   const active = createArtifactStore({ cwd: target.cwd, pool, idle: () => false });
   const idle = createArtifactStore({ cwd: target.cwd, pool, idle: () => true });

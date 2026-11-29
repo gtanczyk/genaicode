@@ -102,19 +102,9 @@ export { checkSessions, cliVersion } from './doctor.js';
 export type { SessionCheck, SessionCheckOptions } from './doctor.js';
 export { cloudSessionOf, codexCloudSessions, githubCloudSessions, joinedCloudSessions } from './cloud.js';
 export type { CodexCloudOptions, GitHubCloudOptions, RunCommand } from './cloud.js';
-export { sessionSendMcpTool } from './send-mcp.js';
 export { agentMemoryFiles, memoryTools } from './memory.js';
 export type { AgentMemoryFile, AgentMemoryOptions } from './memory.js';
-export { serveMcpStdio, SESSION_TOOLS_INSTRUCTIONS, sessionTools } from './tools.js';
-export { formatSessionUpdate, SessionSendGate, sessionSendTool } from './send-tool.js';
-export type {
-  SessionSendHandler,
-  SessionSendReply,
-  SessionSendStatus,
-  SessionSendTarget,
-  SessionSendToolOptions,
-  SessionSendUpdate,
-} from './send-tool.js';
+export { MANUAL_HANDOFF_INSTRUCTIONS, serveMcpStdio, SESSION_TOOLS_INSTRUCTIONS, sessionTools } from './tools.js';
 export type { SessionToolsOptions } from './tools.js';
 export type { SessionInfo, SessionQuery, SessionReadOptions, SessionSource, SessionActivity } from './types.js';
 export {

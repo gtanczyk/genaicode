@@ -277,8 +277,10 @@ in the terminal to review it. Questions marked **Answer in** use the agent's own
 The lead can propose a message to a waiting session in another project. Review the full session
 ID, directory and message, then choose **Send to session** or **Dismiss** (terminal: `s` or `d`).
 Each message needs its own confirmation, including with `--yes` or `/auto on`. The two views
-share decisions. Closing the tower drops unsent drafts. `ui --sessions --pack` and
-`chat --sessions --pack` open the same inbox.
+share decisions. Closing the tower drops unsent drafts. `ui --sessions --pack --max-tokens 40000` and
+`chat --sessions --pack --max-tokens 40000` open the same inbox. The tower lists the waiting
+sessions of every agent. A message can go only to a session of an agent in the pack's
+[API-billed roster](#work-with-a-pack); for another one the lead gives you the text to send there.
 
 ## Chat with an agent: terminal and browser
 
@@ -345,6 +347,13 @@ the browser (`/web off` stops the server), and Enter in the terminal that runs
 `genaicode ui` brings it into that terminal. A prompt, an approval or a stop from either
 side shows up in both.
 
+### Work with a pack
+
+A pack is automatic delegation: a lead agent hands tasks to workers without asking you for each
+one. It can cost money fast and, on the wrong sign-in, break a provider's terms, so every part of
+it is opt-in: the `--pack` flag, a session budget, and for each agent either an API key you set
+or its name in the roster.
+
 In the desktop app or `genaicode ui --pack`, open **Settings › Team** from the sidebar, choose a lead and workers,
 and click **Remember this team for the project**. The team is the open chat's project; in the desktop home
 view, where no chat names one yet, first type the project's folder, pick a recent one or use **Choose…**. Opening a new chat from a project’s topic also selects its saved lead. The next `genaicode ui --pack`, `chat --pack` or `tower --pack` in that project
@@ -368,19 +377,52 @@ there is no profile. Ask Claude for a second opinion from Antigravity and
 Claude delegates it instead of starting `agy` from its shell, where Antigravity cannot ask for
 anything and returns empty. The delegated agent's approvals come to this chat, and commands that
 only read inside its directory pass without asking. A turn that delegates nothing looks as
-before. The desktop app starts in manual handoff mode.
+before. The desktop app starts in manual handoff mode and does not start a pack; the team saved in
+its **Settings › Team** is the one a `--pack` launch from the command line reads.
 
-Automatic packs require explicit API credentials for every participant. Set `ANTHROPIC_API_KEY` for Claude,
-`OPENAI_API_KEY` for Codex, or `GEMINI_API_KEY` for Antigravity. Antigravity also supports Vertex AI with
-`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` and Google Cloud credentials.
-Set a session budget with `--max-tokens`, or `--max-cost` for a Claude-only team. These budgets use reported usage.
+How each agent can take part:
+
+| agent        | on API billing, when you set                                                                               | on its own sign-in, when you name it |
+| ------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Claude Code  | `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`   | no                                   |
+| Antigravity  | `GEMINI_API_KEY`, or `GOOGLE_GENAI_USE_VERTEXAI=true` with `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | no                                   |
+| Codex        | `OPENAI_API_KEY` (or `CODEX_API_KEY`); `OPENAI_BASE_URL` for another endpoint                              | yes (ChatGPT plan)                   |
+| Copilot CLI  |                                                                                                            | yes (Copilot plan)                   |
+| Cursor       | `CURSOR_API_KEY`                                                                                           | no                                   |
+| Gemini CLI   | `GEMINI_API_KEY`, or the Vertex AI variables above                                                         | no                                   |
+| Mistral Vibe | `MISTRAL_API_KEY`                                                                                          | no                                   |
+| Muse         | `META_API_KEY`                                                                                             | yes                                  |
+| opencode     |                                                                                                            | yes (its own provider credentials)   |
+
+A bare `--pack` with no saved team takes only the agents whose key is set. An agent on its own
+sign-in joins when you name it, in `--pack lead:members`, with `-a` or in `.genaicode/pack.json`:
+naming it is how you opt in. Naming an agent that cannot take part stops the launch with what it
+needs. A Google Cloud project alone does not select Vertex AI, since many shells export one for
+other tools. With a key set, Claude Code, Codex, Antigravity and Gemini CLI are told to use it
+and leave the sign-in alone; for Cursor, Mistral Vibe and Muse genaicode checks that the key is
+set and the agent's own CLI picks it up. `--delegate` starts the chat on an agent billed through
+a key unless you choose another with `-a`.
+
+Set a session budget with `--max-tokens`. `--max-cost` alone is enough for a team of Claude only,
+since only Claude Code reports its cost; with any other agent in the team add `--max-tokens`. Budgets
+count reported usage, and an agent that reports it at the end of a turn can go over before it is stopped.
+Muse and Mistral Vibe report no usage, so a budget does not limit them: they join only when you
+name them, key or not, and the launch says so.
+
+Claude Code runs in its bare mode there (`claude --bare`), which is what keeps it off the plan
+login. It reads the `CLAUDE.md` of the task's directory, but not your user-level `CLAUDE.md`,
+hooks, plugins or keychain, so hooks you installed with `genaicode hooks install` do not report
+these runs. Codex reads `AGENTS.md` as usual.
 
 Using Antigravity as a worker in a third-party harness on consumer OAuth violates Google's terms.
 Anthropic prohibits routing requests on behalf of users through personal plan credentials.
-OpenAI recommends API keys for programmatic Codex workflows.
+OpenAI recommends API keys for programmatic Codex workflows and does not forbid the plan there.
+GitHub documents Copilot's own sign-in for programs built on it.
 [Google's clarification](https://github.com/google-antigravity/antigravity-cli/issues/1542#issuecomment-6941368658) ·
 [Claude credential policy](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) ·
-[Codex authentication](https://developers.openai.com/codex/auth).
+[Codex authentication](https://developers.openai.com/codex/auth) ·
+[Copilot SDK authentication](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate).
+Terms change: check the ones of the agents you put in a pack. More in [legal.md](legal.md#handoffs-and-automatic-delegation).
 
 The pack’s `agents` tool takes the target directory, model, effort and MCP server names. A refusal
 or a fully used window observed within the last 15 minutes can suggest another installed worker.

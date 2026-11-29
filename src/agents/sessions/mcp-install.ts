@@ -22,8 +22,6 @@ export interface McpInstallOptions {
   env?: NodeJS.ProcessEnv;
   /** The program and arguments the agent starts: default this genaicode's `cli.js sessions mcp`. */
   server?: { command: string; args: readonly string[] };
-  /** Also serve `sessions_send` (`sessions mcp --send`): the agent may message other sessions once the user confirms. */
-  send?: boolean;
   /** The agent's own CLI, when it is not on PATH under the agent's name. */
   cli?: string;
   /** Runs an agent's CLI (`claude mcp add ...`). Default: `execFile`, with `env`. */
@@ -38,7 +36,7 @@ export interface McpInstallStatus {
   installed: boolean;
   /** Whether it starts the command this genaicode would install. */
   current: boolean;
-  /** Whether it also serves `sessions_send` (`--send`). */
+  /** Whether it carries the legacy `--send` flag: the server ignores it, and an update removes it. */
   send: boolean;
   /** The declared command line, when there is one. */
   command?: string;
@@ -153,18 +151,21 @@ export async function mcpInstallStatus(
   const file = mcpConfigFile(agent, options.env);
   const found = await declared(agent, file);
   const wanted = options.server ?? defaultServer();
-  // With or without `--send`, it is this genaicode's server.
+  const send = found?.args.includes(SEND_FLAG) === true;
   const args = (found?.args ?? []).filter((arg) => arg !== SEND_FLAG);
   return {
     agent,
     file,
     installed: found !== undefined,
+    // A registration with the legacy `--send` is this genaicode's server, written before handoffs
+    // became manual: not current, so an update rewrites it without the flag.
     current:
       found !== undefined &&
+      !send &&
       found.command === wanted.command &&
       args.length === wanted.args.length &&
       args.every((arg, index) => arg === wanted.args[index]),
-    send: found?.args.includes(SEND_FLAG) === true,
+    send,
     ...(found ? { command: [found.command, ...found.args].join(' ') } : {}),
   };
 }
@@ -213,7 +214,7 @@ function runner(options: McpInstallOptions): (command: string, args: readonly st
 export async function installMcp(agent: McpInstallAgent, options: McpInstallOptions = {}): Promise<McpInstallStatus> {
   const file = mcpConfigFile(agent, options.env);
   const base = options.server ?? defaultServer();
-  const server = { command: base.command, args: [...base.args, ...(options.send ? [SEND_FLAG] : [])] };
+  const server = { command: base.command, args: [...base.args] };
   if (BY_CLI.includes(agent)) {
     const run = runner(options);
     // Claude Code refuses a name it already has; Codex replaces it.

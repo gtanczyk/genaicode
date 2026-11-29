@@ -25,6 +25,26 @@ export interface GeminiAgentOptions {
    * their tools without prompting. Default true; `trusted` servers are always marked trusted.
    */
   allowMcpTools?: boolean;
+  /**
+   * Select and enforce this authentication for the run, over a sign-in saved in the user's
+   * settings: `gemini-api-key` (`GEMINI_API_KEY`) or `vertex-ai` (`GOOGLE_CLOUD_PROJECT`,
+   * `GOOGLE_CLOUD_LOCATION`). Written to a private system settings file for the run, which wins
+   * over user and project settings. A run without the variables fails before Gemini starts.
+   */
+  authType?: 'gemini-api-key' | 'vertex-ai';
+}
+
+/** What the environment lacks for an explicit `authType`, as text for an error. */
+export function geminiAuthMissing(
+  authType: GeminiAgentOptions['authType'],
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (authType === 'gemini-api-key') return env.GEMINI_API_KEY?.trim() ? undefined : 'GEMINI_API_KEY';
+  if (authType === 'vertex-ai')
+    return env.GOOGLE_CLOUD_PROJECT?.trim() && env.GOOGLE_CLOUD_LOCATION?.trim()
+      ? undefined
+      : 'GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION';
+  return undefined;
 }
 
 const EDIT_TOOLS = new Set(['replace', 'write_file', 'edit']);
@@ -237,14 +257,34 @@ function readSettingsFile(file: string): Record<string, unknown> | undefined {
 function prepareGemini(task: AgentTask, options: GeminiAgentOptions): PreparedRun {
   const args = geminiArgs(task, options);
   const { env: permEnv } = geminiPermissionFlags(resolvePermissions(task.permissions));
-  if (!task.mcpServers?.length) return { args, ...(permEnv ? { env: permEnv } : {}) };
-
   const baseEnv = task.env ?? process.env;
+  const { authType } = options;
+  const missing = geminiAuthMissing(authType, baseEnv);
+  if (missing) throw new Error(`Gemini automation requires ${missing}.`);
+  if (!task.mcpServers?.length && !authType) return { args, ...(permEnv ? { env: permEnv } : {}) };
+
   const existingPath = baseEnv.GEMINI_CLI_SYSTEM_SETTINGS_PATH || defaultGeminiSystemSettingsPath(baseEnv);
   const existing = readSettingsFile(existingPath);
   const existingMcp = isObject(existing?.mcpServers) ? existing.mcpServers : {};
-  const config = geminiMcpConfig(task.mcpServers, { allowMcpTools: options.allowMcpTools });
-  const merged = { ...(existing ?? {}), mcpServers: { ...existingMcp, ...config.mcpServers } };
+  const config = task.mcpServers?.length
+    ? geminiMcpConfig(task.mcpServers, { allowMcpTools: options.allowMcpTools })
+    : { mcpServers: {} };
+  const security = isObject(existing?.security) ? existing.security : {};
+  const merged = {
+    ...(existing ?? {}),
+    mcpServers: { ...existingMcp, ...config.mcpServers },
+    // System settings win over the user's, so a saved Google sign-in is not what runs. Both the
+    // current key and the one older Gemini CLI versions read.
+    ...(authType
+      ? {
+          security: {
+            ...security,
+            auth: { ...(isObject(security.auth) ? security.auth : {}), selectedType: authType, enforcedType: authType },
+          },
+          selectedAuthType: authType,
+        }
+      : {}),
+  };
   const dir = mkdtempSync(join(tmpdir(), 'genaicode-gemini-mcp-'));
   try {
     const file = join(dir, 'settings.json');
