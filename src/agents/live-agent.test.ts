@@ -615,6 +615,15 @@ describe('live agents with task.permissions', () => {
     ).toEqual({ approvalPolicy: 'never', sandbox: 'workspace-write' });
   });
 
+  it('selects the API provider on both new and resumed Codex threads', async () => {
+    const agent = codexLive({ command: codexBin, apiKeyOnly: true });
+    for (const resume of [undefined, 'th-1']) {
+      const result = await agent.run({ prompt: 'go', cwd: dir, resume, env: env('thread-options') }).result;
+      expect(result.ok).toBe(true);
+      expect(JSON.parse(result.text!)).toMatchObject({ modelProvider: 'genaicode_openai_api' });
+    }
+  });
+
   it('refuses what it cannot honor before starting', async () => {
     const ask = await codexLive({ command: codexBin }).run({
       prompt: 'go',

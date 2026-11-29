@@ -140,10 +140,11 @@ it('shares pack approvals, other sessions and individually reviewed messages bet
         firstPrompt: 'Prepare the catalog release.',
       });
     running = main({
-      argv: ['ui', '--sessions', '--pack', 'lead:worker', '--no-artifacts'],
+      argv: ['ui', '--sessions', '--pack', 'lead:worker', '--max-tokens', '40000', '--no-artifacts'],
       cwd: root,
       env,
       agents: [lead, worker],
+      automationAgents: [lead, worker],
       signal: stop.signal,
       stdout: process.stdout,
       stderr: { write() {} },
@@ -549,7 +550,8 @@ it('saves a team from the desktop home, uses it on delegation and on a fresh pro
         clientScript: bundle.outputFiles[0].text,
       });
     running = main({
-      argv,
+      argv: [...argv, '--max-tokens', '40000'],
+      automationAgents: agents,
       cwd,
       env,
       agents,
@@ -575,6 +577,10 @@ it('saves a team from the desktop home, uses it on delegation and on a fresh pro
         .click();
     };
     await openTeam(home);
+    await home
+      .getByRole('note', { name: 'Delegation and provider terms' })
+      .getByRole('link', { name: 'Antigravity terms' })
+      .waitFor();
     await home.getByLabel('Project folder').fill(project);
     await home.getByRole('button', { name: 'Open', exact: true }).click();
     await home.getByLabel('Lead', { exact: true }).selectOption('backup');
@@ -615,6 +621,10 @@ it('saves a team from the desktop home, uses it on delegation and on a fresh pro
     await home.getByRole('button', { name: 'New chat in Catalog' }).click();
     await home.getByText('What should backup work on in Catalog?').waitFor();
     await openTeam(home);
+    await home
+      .getByRole('note', { name: 'Delegation and provider terms' })
+      .getByRole('link', { name: 'Antigravity terms' })
+      .waitFor();
     // The chat names its project: the team is that one's, shown and not chosen (the server answers for it only).
     await vi.waitFor(async () => expect(await home.getByLabel('Lead', { exact: true }).inputValue()).toBe('backup'));
     expect(await home.getByLabel('Project folder').textContent()).toBe(project);

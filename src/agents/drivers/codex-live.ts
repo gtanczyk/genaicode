@@ -33,6 +33,8 @@ import { isObject, numberField, stringField, type JsonObject } from './json.js';
 export type CodexCollaborationMode = AgentMode;
 
 export interface CodexLiveOptions {
+  /** Select a per-process OpenAI API provider using OPENAI_API_KEY instead of the saved login. */
+  apiKeyOnly?: boolean;
   /** Executable name or path. Default `codex`. */
   command?: string;
   /** Default `workspace-write`. */
@@ -88,7 +90,7 @@ export function codexLive(options: CodexLiveOptions = {}): CodingAgent {
     args: (task) => {
       codexThreadPolicy(task, options);
       codexCollaborationMode(task, options);
-      return [...(task.extraArgs ?? []), 'app-server'];
+      return appServerArgs(task, options);
     },
     prepare: (task, context) => prepareCodexLive(task, options, context),
     drive: (session) => driveCodex(session, options),
@@ -107,6 +109,19 @@ export function codexLive(options: CodexLiveOptions = {}): CodingAgent {
       });
     },
   };
+}
+
+function appServerArgs(task: AgentTask, options: CodexLiveOptions): string[] {
+  const args = [...(task.extraArgs ?? [])];
+  if (options.apiKeyOnly) {
+    // Only the variable name goes on the command line. A missing key fails at this provider.
+    for (const setting of [
+      'model_provider="genaicode_openai_api"',
+      'model_providers.genaicode_openai_api={name="OpenAI API",base_url="https://api.openai.com/v1",env_key="OPENAI_API_KEY",wire_api="responses",requires_openai_auth=false}',
+    ])
+      args.push('-c', setting);
+  }
+  return [...args, 'app-server'];
 }
 
 const execFileAsync = promisify(execFile);
@@ -257,7 +272,7 @@ export async function prepareCodexLive(
   }
   const effective =
     hasOwn && hasQuestionServer ? { ...task, mcpServers: task.mcpServers!.filter((server) => !canDrop(server)) } : task;
-  const prepared = withCodexMcp(effective, [...(task.extraArgs ?? []), 'app-server']);
+  const prepared = withCodexMcp(effective, appServerArgs(task, options));
   if (!options.onlyTaskMcpServers) return prepared;
   let off: string[];
   try {
@@ -452,6 +467,7 @@ async function driveCodex(session: LiveSession, options: CodexLiveOptions): Prom
       task.resume ? 'thread/resume' : 'thread/start',
       {
         cwd: task.cwd,
+        ...(options.apiKeyOnly ? { modelProvider: 'genaicode_openai_api' } : {}),
         ...(task.model ? { model: task.model } : {}),
         ...(task.resume ? { threadId: task.resume, excludeTurns: true } : {}),
         ...(temporary ? { ephemeral: true } : {}),

@@ -37,7 +37,7 @@ in every project. On start the shell reads the environment of your login shell (
 and the API keys your profile exports are found), and on **Check again** it re-reads that login
 environment (within the same 5 s timeout) and passes it to the running server over stdin so an agent
 installed in Terminal is picked up immediately. The shell removes any legacy saved folder file, runs
-`node cli.js ui --sessions --delegate --home --no-open --exit-with-stdin --restore` and shows the
+`node cli.js ui --sessions --home --no-open --exit-with-stdin --restore` and shows the
 address that prints. `--restore` brings back the conversation the app had last, so a restart or an
 update does not lose it. `--sessions` gives the agent the session index as tools, so a question
 about what goes on in a project is answered from it and not by searching the disk; in the neutral

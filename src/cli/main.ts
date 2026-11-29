@@ -23,7 +23,7 @@ import {
 import { codexLive } from '../agents/drivers/codex-live.js';
 import { museLive } from '../agents/drivers/muse-live.js';
 import { sendSession } from '../agents/sessions/send.js';
-import { SessionSendGate, sessionSendTool } from '../agents/sessions/send-tool.js';
+import { automationAgents } from './automation-agents.js';
 import { detachSend } from './detach-send.js';
 import { ago, resumeCommand } from '../ui/sessions.js';
 import type { AgentTools, AgentToolsListing } from '../ui/agent-tools.js';
@@ -52,9 +52,8 @@ import {
   listSessions,
   readSession,
 } from '../agents/sessions/index.js';
-import { serveMcpStdio, SESSION_SEND_INSTRUCTIONS, sessionTools } from '../agents/sessions/tools.js';
+import { serveMcpStdio, MANUAL_HANDOFF_INSTRUCTIONS, sessionTools } from '../agents/sessions/tools.js';
 import { memoryTools } from '../agents/sessions/memory.js';
-import { sessionSendMcpTool } from '../agents/sessions/send-mcp.js';
 import { codexCloudSessions, githubCloudSessions, joinedCloudSessions } from '../agents/sessions/cloud.js';
 import { codexProjects } from '../agents/sessions/codex.js';
 import { TowerInbox } from '../agents/sessions/tower.js';
@@ -141,6 +140,8 @@ export interface CliEnvironment {
   signal?: AbortSignal;
   /** Agents to offer. Defaults to every headless driver. */
   agents?: readonly CodingAgent[];
+  /** API-billed drivers supplied by an embedding host for explicit --pack / --delegate launches. */
+  automationAgents?: readonly CodingAgent[];
   /** Both stdin and stdout are terminals: `genaicode` with no arguments opens the chat. */
   interactive?: boolean;
   /** The protocol input of `acp`. Default: `process.stdin`. */
@@ -174,6 +175,7 @@ export interface UiLaunch {
   projectLead?(cwd: string): Promise<string | undefined>;
   sessionSources?: readonly SessionSource[];
   sessionTools?: readonly McpTool[];
+  perChatSessionIndex?: boolean;
   towerInbox?: TowerInbox;
   waitingOnStart?: boolean;
   startupNotice?: string;
@@ -243,11 +245,11 @@ Usage:
   genaicode sessions [options]         List the sessions agents keep on this machine, by project
   genaicode sessions send <id> <text>  Send a prompt to a waiting local session in its own agent
   genaicode sessions doctor            Check that the agents' session stores still read as expected
-  genaicode sessions mcp [--cloud] [--send]  Serve the session index to an agent as MCP tools (stdio)
+  genaicode sessions mcp [--cloud]  Serve the session index to an agent as MCP tools (stdio)
   genaicode sessions approve|deny <q>  Answer a question a session asks (see "hooks install --answer")
   genaicode sessions archive <id...>   Put sessions away (--stale: all left for 2 days or more)
   genaicode hooks [install|uninstall]  Have agents report what their sessions do (default: status)
-  genaicode mcp [install [--send]|uninstall]  Give agents the session index as an MCP server (default: status)
+  genaicode mcp [install|uninstall]  Give agents the session index as an MCP server (default: status)
   genaicode limits [--json]           How much of each agent's plan is used, as last seen
   genaicode topics [refresh]          Your sessions as pieces of work, across agents and directories
   genaicode notify [on|off|test]      Desktop notification when a session asks for approval
@@ -363,13 +365,13 @@ Notify options:
 
 Chat and UI options:
   -a, --agent <name>      Agent to start with (default: the first installed one; with --pack, the lead)
-      --pack [lead:list]  Use the project team or installed agents. A named roster overrides the project
-                          explicitly, e.g. claude:codex,gemini. Follow its tasks in the chat; in
-                          the tower, Ctrl+G opens approvals and proposed session messages
+      --pack [lead:list]  Enable API-billed delegation for a project team or named roster, e.g. claude:codex.
+                          Requires --max-tokens (or --max-cost for a Claude-only team).
       --max-parallel <n>  Delegated tasks that can run at once with --pack (default: 4)
       --max-tasks <n>     Most delegated tasks started in one lead turn (default: 25)
-      --delegate          Every agent may hand work to the other installed agents (the pack
-                          tools), so their approvals come to this chat; read-only commands pass
+      --delegate          Enable pack tools for API-billed agents with the same budget requirement.
+                          Using Antigravity as a third-party harness worker on personal OAuth violates
+                          Google's terms (https://antigravity.google/terms). Desktop handoffs are manual.
       --verify <command>  Test command on each pack task's card (default: the project's npm test script)
   -C, --cwd <dir>         Directory the agent works in (default: current directory)
   -m, --model <id>        Model id passed to the agent CLI
@@ -816,6 +818,22 @@ async function runUi(
   if (!cli.agents) agents = interactiveAgents(agents, { agentMcp: options.agentMcp });
   // Sessions are read from every agent's store, not only from the agents this chat can run.
   const indexed = agentSessionSources(agents);
+  if (options.pack || options.delegate) {
+    if (!options.budget?.maxTokens && !options.budget?.maxCostUsd) {
+      cli.stderr.write(
+        'Automatic delegation requires a session budget. Set --max-tokens or, for Claude only, --max-cost. For manual handoffs use ui --sessions.\n',
+      );
+      return EXIT_USAGE;
+    }
+    agents = cli.automationAgents ?? automationAgents(cli.env, options.agentMcp);
+    if (!options.budget.maxTokens) agents = agents.filter((agent) => agent.name === 'claude');
+    if (!agents.length) {
+      cli.stderr.write(
+        'Automatic delegation requires API billing for the lead and workers. Configure ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or Vertex project and location. Use --max-tokens for a mixed team.\n',
+      );
+      return EXIT_USAGE;
+    }
+  }
   let sessionAgents = agents;
   let towerInbox: TowerInbox | undefined;
   let startupNotice: string | undefined;
@@ -829,7 +847,7 @@ async function runUi(
       cli.stderr.write('--pack already provides an MCP server named "pack". Give the --mcp server another name.\n');
       return EXIT_USAGE;
     }
-    const packAgents = cli.agents ?? interactiveAgents(agents, { pack: true, agentMcp: options.agentMcp });
+    const packAgents = agents;
     const member = (name: string) => packAgents.find((agent) => agent.name === name)!;
     let lead: CodingAgent;
     let members: CodingAgent[];
@@ -919,7 +937,7 @@ async function runUi(
     }
     // Each agent that takes MCP servers keeps its name and may hand work to any installed helper.
     // `pack()` checks `findExecutable()` per run, so agents installed after startup join without a restart.
-    const helpers = cli.agents ?? interactiveAgents(agents, { pack: true, agentMcp: options.agentMcp });
+    const helpers = agents;
     const choices = profileChoices(helpers, cli.env);
     profiles = projectTeams(choices, cli.env);
     const homeCwd = options.noProject ? await fs.realpath(launchCwd).catch(() => launchCwd) : undefined;
@@ -948,6 +966,14 @@ async function runUi(
           })
         : agent,
     );
+  }
+  if (options.kind === 'ui' && options.sessions && !profiles) {
+    const choices = profileChoices(agents, cli.env);
+    profiles = projectTeams(choices, cli.env);
+    projectLead = async (directory) => {
+      const saved = await readPackProfile(await packRoot(directory));
+      return choices.find((choice) => choice.installed && choice.name === saved?.lead)?.name;
+    };
   }
   if (options.sessions && options.mcpServers.some((server) => server.name === 'sessions')) {
     cli.stderr.write('--sessions adds an MCP server named "sessions": give the --mcp one another name.\n');
@@ -985,26 +1011,22 @@ async function runUi(
   }
   const ui = await (cli.loadUi ?? loadBundledUi)();
   // `--sessions`: the index of every agent's sessions, as tools of the agent in this chat.
-  // ...and a way to pass a message to one of them, which the person allows first.
+  // Session discovery and handoff drafts do not dispatch another turn.
   const extraRoots = new Set<string>();
   const addRoot = (dir: string) => {
     if (dir) extraRoots.add(dir);
   };
-  const sends = options.sessions ? new AbortController() : undefined;
-  const sendGate = sends ? new SessionSendGate() : undefined;
-  const tools =
-    options.sessions && sendGate
-      ? [
-          ...sessionTools(indexed, { env: cli.env, onSession: (session) => session.cwd && addRoot(session.cwd) }),
-          ...memoryTools({ env: cli.env, cwd: options.cwd }),
-          sessionSendTool(sessionAgents, sendGate, { env: cli.env, signal: sends!.signal }),
-        ]
-      : undefined;
+  const tools = options.sessions
+    ? [
+        ...sessionTools(indexed, { env: cli.env, onSession: (session) => session.cwd && addRoot(session.cwd) }),
+        ...memoryTools({ env: cli.env, cwd: options.cwd }),
+      ]
+    : undefined;
   const index = tools
     ? await startLocalMcpServer({
         name: 'sessions',
         tools,
-        instructions: SESSION_SEND_INSTRUCTIONS,
+        instructions: MANUAL_HANDOFF_INSTRUCTIONS,
       })
     : undefined;
   const mcpServers = [...options.mcpServers, ...(index ? [index.mcpServer] : [])];
@@ -1015,9 +1037,8 @@ async function runUi(
     agents,
     sessionAgents,
     sessionSources: indexed,
-    ...(tools ? { sessionTools: tools } : {}),
+    ...(tools ? { sessionTools: tools, perChatSessionIndex: true } : {}),
     ...(towerInbox ? { towerInbox } : {}),
-    ...(sendGate ? { sessionSend: sendGate } : {}),
     ...(options.kind === 'tower' ? { waitingOnStart: true } : {}),
     ...(startupNotice ? { startupNotice } : {}),
     ...(profiles ? { projectTeams: profiles } : {}),
@@ -1057,7 +1078,6 @@ async function runUi(
     return await (options.kind === 'ui' ? ui.runWeb(launch) : ui.runChat(launch));
   } finally {
     towerInbox?.close();
-    sends?.abort();
     await index?.close();
   }
 }
@@ -1077,32 +1097,16 @@ async function serveSessions(
   const pipe = cli.stdout as Partial<Pick<NodeJS.WritableStream, 'on' | 'off'>>;
   const gone = () => undefined;
   pipe.on?.('error', gone);
-  // `--send`: the agent may message other sessions; its own client asks the user first.
-  const serving = new AbortController();
-  const stopServing = () => serving.abort();
-  cli.signal?.addEventListener('abort', stopServing, { once: true });
-  const send = command.send
-    ? [
-        sessionSendMcpTool(
-          agents.filter((agent) => agent.sessions?.where === 'local'),
-          { env: cli.env, signal: serving.signal },
-        ),
-      ]
-    : [];
-  await serveMcpStdio(
-    [...sessionTools(sources, { env: cli.env }), ...memoryTools({ env: cli.env, cwd: cli.cwd }), ...send],
-    {
-      input: cli.input ?? process.stdin,
-      output: cli.stdout,
-      skills: sessionSkills(),
-      ...(cli.signal ? { signal: cli.signal } : {}),
-      // The host left: what it sent to other sessions ends with it, queued or running.
-      onInputEnd: stopServing,
-    },
-  );
+  // Previously installed --send registrations can still read sessions and prepare briefs.
+  if (command.send) cli.stderr.write('Session handoffs are drafts. Review and send the brief in the native agent.\n');
+  await serveMcpStdio([...sessionTools(sources, { env: cli.env }), ...memoryTools({ env: cli.env, cwd: cli.cwd })], {
+    input: cli.input ?? process.stdin,
+    output: cli.stdout,
+    skills: sessionSkills(),
+    instructions: MANUAL_HANDOFF_INSTRUCTIONS,
+    signal: cli.signal,
+  });
   pipe.off?.('error', gone);
-  stopServing();
-  cli.signal?.removeEventListener('abort', stopServing);
   return EXIT_OK;
 }
 
@@ -1161,11 +1165,10 @@ function mcpSetup(cli: CliEnvironment, packageRoot: string) {
   const installedHere = new Map(
     detectAgents(cli.agents ?? defaultAgents(), cli.env).map((found) => [found.agent.name, found.path]),
   );
-  const optionsFor = (agent: McpInstallAgent, send: boolean) => {
+  const optionsFor = (agent: McpInstallAgent) => {
     const found = installedHere.get(agent);
     return {
       env: cli.env,
-      ...(send ? { send: true } : {}),
       ...(cliPath.installed ? { server: { command: process.execPath, args: [cliPath.path, 'sessions', 'mcp'] } } : {}),
       ...(found ? { cli: found } : {}),
     };
@@ -1175,13 +1178,13 @@ function mcpSetup(cli: CliEnvironment, packageRoot: string) {
 
 /**
  * Settings › Agents: the same as `genaicode mcp install|uninstall -a <agent>`, for the agents whose
- * CLI is found. A server added with `--send` keeps it when updated.
+ * CLI is found. Updating a registration drops the legacy `--send` flag.
  */
 function agentTools(cli: CliEnvironment, packageRoot: string): AgentTools {
   const list = async (): Promise<AgentToolsListing> => {
     const { cliPath, installedHere, optionsFor } = mcpSetup(cli, packageRoot);
     const found = MCP_INSTALL_AGENTS.filter((agent) => installedHere.has(agent));
-    const agents = await Promise.all(found.map((agent) => mcpInstallStatus(agent, optionsFor(agent, false))));
+    const agents = await Promise.all(found.map((agent) => mcpInstallStatus(agent, optionsFor(agent))));
     return {
       durable: !cliPath.transient,
       agents: agents.map(({ agent, installed, current, send, file }) => ({ agent, installed, current, send, file })),
@@ -1196,10 +1199,9 @@ function agentTools(cli: CliEnvironment, packageRoot: string): AgentTools {
       if (add && cliPath.transient)
         throw new Error('This genaicode runs from a place the agents could not start later.');
       if (add) {
-        const before = await mcpInstallStatus(agent, optionsFor(agent, false));
-        await installMcp(agent, optionsFor(agent, before.send));
+        await installMcp(agent, optionsFor(agent));
       } else {
-        await uninstallMcp(agent, optionsFor(agent, false));
+        await uninstallMcp(agent, optionsFor(agent));
       }
       return list();
     },
@@ -1218,11 +1220,15 @@ async function manageMcp(
     return EXIT_USAGE;
   }
   const { cliPath, installedHere, optionsFor } = mcpSetup(cli, updater.packageRoot);
+  if (command.send)
+    cli.stderr.write(
+      'Legacy --send registrations now serve read-only session tools. Review handoffs in the destination agent.\n',
+    );
   const chosen = MCP_INSTALL_AGENTS.filter((agent) => command.agent === undefined || agent === command.agent);
   let failed = false;
   for (const agent of chosen) {
     const found = installedHere.get(agent);
-    const options = optionsFor(agent, !!command.send);
+    const options = optionsFor(agent);
     try {
       if (command.action === 'install') {
         if (!found && command.agent === undefined) {
@@ -1231,7 +1237,7 @@ async function manageMcp(
         }
         const status = await installMcp(agent, options);
         cli.stdout.write(
-          `${agent}: MCP server "genaicode" added to ${status.file}${status.send ? ', with sessions_send' : ''}\n`,
+          `${agent}: MCP server "genaicode" added to ${status.file}${status.send ? ', legacy --send (read-only)' : ''}\n`,
         );
       } else if (command.action === 'uninstall') {
         const removed = await uninstallMcp(agent, options);
@@ -1244,7 +1250,7 @@ async function manageMcp(
           : status.current
             ? 'installed'
             : 'installed by another genaicode: run "genaicode mcp install"';
-        cli.stdout.write(`${agent}: ${state}${status.send ? ', with sessions_send' : ''}  ${status.file}\n`);
+        cli.stdout.write(`${agent}: ${state}${status.send ? ', legacy --send (read-only)' : ''}  ${status.file}\n`);
       }
     } catch (error) {
       failed = true;

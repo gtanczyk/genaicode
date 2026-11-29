@@ -78,6 +78,19 @@ describe('claude() streaming', () => {
     expect(await claudeTakesPartialMessages(bin)).toBe(true);
   });
 
+  it('requires an API key for both automated work and text reviews', async () => {
+    const agent = claude({ command: fakeClaude('claude-billed', false), apiKeyOnly: true, partialMessages: false });
+    const task = {
+      prompt: 'go',
+      cwd: dir,
+      env: { PATH: process.env.PATH, CLAUDE_CODE_OAUTH_TOKEN: 'test-subscription' },
+    };
+    for (const run of [agent.run, agent.runText!]) {
+      expect(await run(task).result).toMatchObject({ ok: false, error: expect.stringContaining('ANTHROPIC_API_KEY') });
+    }
+    expect(claudeArgs(task, { apiKeyOnly: true })).toContain('--bare');
+  });
+
   it('puts the flag after the output format', () => {
     const args = claudeArgs({ prompt: 'p', cwd: dir }, {}, undefined, undefined, false, false, true);
     expect(args.slice(args.indexOf('--output-format'), args.indexOf('--output-format') + 3)).toEqual([
