@@ -92,6 +92,8 @@ export interface UiRunOptions extends ChatOptions {
 }
 
 export interface WebRunOptions extends UiRunOptions {
+  /** Build an independent session index and file access roots for each CLI chat. */
+  perChatSessionIndex?: boolean;
   setInterruptGuard?(guard?: () => boolean): void;
   maxChats?: number;
   restoreChats?: boolean;
@@ -632,7 +634,7 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
     const sessionSend = webOptions.sessionSend?.fork();
     const sends = new AbortController();
     const localTools =
-      sessionSend || webOptions.sessionTools?.some((tool) => tool.name === 'sessions_list')
+      sessionSend || webOptions.perChatSessionIndex
         ? [
             ...sessionTools(webOptions.sessionSources ?? agentSessionSources(agents), {
               env: liveEnv,

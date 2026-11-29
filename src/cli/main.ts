@@ -175,6 +175,7 @@ export interface UiLaunch {
   projectLead?(cwd: string): Promise<string | undefined>;
   sessionSources?: readonly SessionSource[];
   sessionTools?: readonly McpTool[];
+  perChatSessionIndex?: boolean;
   towerInbox?: TowerInbox;
   waitingOnStart?: boolean;
   startupNotice?: string;
@@ -1036,7 +1037,7 @@ async function runUi(
     agents,
     sessionAgents,
     sessionSources: indexed,
-    ...(tools ? { sessionTools: tools } : {}),
+    ...(tools ? { sessionTools: tools, perChatSessionIndex: true } : {}),
     ...(towerInbox ? { towerInbox } : {}),
     ...(options.kind === 'tower' ? { waitingOnStart: true } : {}),
     ...(startupNotice ? { startupNotice } : {}),

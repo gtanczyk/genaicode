@@ -275,7 +275,6 @@ export function claude(options: ClaudeAgentOptions = {}): CodingAgent {
     sessionModes.set(sessionId, mode);
   };
   const apiEnv = (env: NodeJS.ProcessEnv) => {
-    if (!env.ANTHROPIC_API_KEY?.trim()) throw new Error('Claude automation requires ANTHROPIC_API_KEY.');
     const child = { ...env };
     for (const key of [
       'CLAUDE_CODE_OAUTH_TOKEN',
@@ -349,6 +348,7 @@ export function claude(options: ClaudeAgentOptions = {}): CodingAgent {
     input,
     createParser: createClaudeParser,
     env: (env) => {
+      if (options.apiKeyOnly) requireClaudeApiKey(env);
       const child: NodeJS.ProcessEnv = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
       for (const key of [
         'PATH',
@@ -415,6 +415,10 @@ async function savedClaudeMode(
   }
 }
 
+function requireClaudeApiKey(env: NodeJS.ProcessEnv) {
+  if (!env.ANTHROPIC_API_KEY?.trim()) throw new Error('Claude automation requires ANTHROPIC_API_KEY.');
+}
+
 /** Write the task's MCP servers to a private temp file, so header secrets stay out of argv. */
 async function prepareClaude(
   task: AgentTask,
@@ -424,6 +428,7 @@ async function prepareClaude(
   sessionModes?: ReadonlyMap<string, AgentMode>,
   partialMessages = false,
 ): Promise<PreparedRun> {
+  if (options.apiKeyOnly) requireClaudeApiKey(task.env ?? process.env);
   if (task.mode !== undefined && task.mode !== 'default' && task.mode !== 'plan')
     throw new Error(`Invalid task.mode for claude: ${JSON.stringify(task.mode)}. Expected 'default' or 'plan'.`);
   const permissions = resolvePermissions(task.permissions);

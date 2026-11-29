@@ -8,6 +8,12 @@ fails. Merging to master refreshes the `release` PR; merging that publishes to n
 
 ## Unreleased
 
+### Breaking
+
+- **Review agent handoffs before sending them in the destination agent.** (#405)
+  - The desktop and session MCP tools support manual handoffs, including older registrations with `--send`.
+  - Automatic CLI packs require explicit API billing and a session budget. Settings › Team links the provider terms.
+
 ### Added
 
 - **Explore thread activity over time on a rotatable map of linked conversations.** (#400)

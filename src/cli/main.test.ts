@@ -1531,6 +1531,16 @@ describe('genaicode sessions mcp', () => {
     expect(await main(cli)).toBe(EXIT_OK);
     expect(JSON.parse(out()).result.content[0].text).toContain('work  /work');
 
+    const legacy = environment({
+      argv: ['sessions', 'mcp', '--send'],
+      agents: [agent],
+      env: { HOME: home, PATH: '' },
+      input: Readable.from([JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n']),
+    });
+    expect(await main(legacy.cli)).toBe(EXIT_OK);
+    const names = JSON.parse(legacy.out()).result.tools.map((tool: { name: string }) => tool.name);
+    expect(names).toContain('agent_limits');
+    expect(names).not.toContain('sessions_send');
     const none = environment({ argv: ['sessions', 'mcp', '-a', 'nobody'], agents: [agent] });
     expect(await main(none.cli)).toBe(EXIT_USAGE);
   });
