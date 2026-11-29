@@ -200,7 +200,8 @@ export interface AgentSessionOptions {
    * Default on: a recap goes before its next prompt, and the full transcript (tool calls,
    * output, changed files) is written to `dir` (relative to cwd, default `.genaicode/handoff`)
    * for it to read on demand. Switching back to an agent resumes its own session and tells it
-   * only what it missed. `false`: every switch starts the agent fresh, with no context.
+   * only what it missed. `false`: every switch starts the agent fresh, with no context. An agent
+   * with `capabilities.verbatimPrompt` gets neither the recap nor the transcript.
    */
   handoff?: boolean | { dir?: string };
   /**
@@ -966,7 +967,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
     const own = () => agent === turnAgent;
     let preamble = '';
     let handoff: SessionTurn['handoff'];
-    if (missedAfter !== undefined && rewritten === undefined) {
+    if (missedAfter !== undefined && rewritten === undefined && !agent.capabilities.verbatimPrompt) {
       const from = missedAfter;
       // The attempt being retried is this prompt itself (and the takeover note), not history.
       const retried = retry ? state.turns.at(-1)?.id : undefined;
@@ -1068,7 +1069,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       // On a new session with the progress channel attached, remind the agent to use `report_progress`
       // since not every CLI forwards MCP server `instructions` into the model's prompt.
       const progressBrief =
-        progressScope && !resume
+        progressScope && !resume && !turnAgent.capabilities.verbatimPrompt
           ? `For multi-step work, call \`report_progress\` (from the \`${progressScope.mcpServer.name}\` MCP server) to share brief status updates and your plan in the chat, in the user's language.`
           : '';
       current = turnAgent.run({

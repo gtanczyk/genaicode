@@ -20,6 +20,8 @@ agent joins on an API key you set or, where its provider allows that, on its own
   - `--delegate --restore` no longer resumes a chat that ran on an agent's own sign-in unless you name the agent with `-a`.
   - Gemini CLI in a pack stops before it starts when the system settings enforce another sign-in, instead of replacing an administrator's choice.
   - The launch says which agents a budget does not fully cover: Copilot CLI reports output tokens only, Mistral Vibe and Muse report none.
+  - Antigravity on your Google sign-in gets your prompt as you wrote it: no recap after an agent switch and no reminder about tools. It starts without the earlier conversation.
+  - lib: `capabilities.verbatimPrompt` tells a session to leave an agent's prompt alone; `antigravity()` sets it without `authMethod`.
   - The docs describe a budget as a threshold on reported usage, and say how an agent signs in rather than who is charged.
 
 - **Choose which agents join an automatic pack, on an API key or their own sign-in.** (#407)

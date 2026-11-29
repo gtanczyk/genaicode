@@ -55,8 +55,10 @@ The command line's `--pack` and `--delegate` are built so that automatic delegat
 its own sign-in and an agent a budget cannot follow each need you to ask for them. That is a
 design aim for those two flags, not a guarantee about your account or your bill: a budget is a
 threshold on the usage agents report, and GenAIcode cannot see which plan or project a provider
-charges. In a chat, switching agents hands the next one a recap of the conversation, on every
-agent's own sign-in included. This
+charges. In a chat, switching agents hands the next one a recap of the conversation, on
+that agent's own sign-in too. Antigravity on your Google sign-in is the exception: it gets your
+prompt as you wrote it, with no recap and no reminder about tools, so it starts without the
+earlier conversation. This
 page describes how GenAIcode reads the providers' terms on the day of a release; it is not legal
 advice, and the terms can change.
 

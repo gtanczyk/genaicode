@@ -1022,6 +1022,29 @@ describe('createAgentSession', () => {
     expect(session.get().turns).toHaveLength(1);
   });
 
+  it('gives an agent with verbatimPrompt the prompt as written: no recap, no briefing', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'verbatim-'));
+    const channel = {
+      openTurn(_onReport: unknown, _signal: AbortSignal, name = 'genaicode_progress') {
+        return { mcpServer: { name, url: 'http://127.0.0.1:1/mcp' }, close() {} };
+      },
+    };
+    const first = fakeAgent([async () => ({ sessionId: 's-1' })], { resume: true, mcp: true }, 'claude');
+    const second = fakeAgent([async () => {}], { resume: true, mcp: true, verbatimPrompt: true }, 'antigravity');
+    const session = createAgentSession({ agent: first.agent, cwd, progress: channel });
+    session.send('fix the parser');
+    await session.idle();
+    expect(first.tasks[0].prompt).toContain('report_progress');
+    session.setAgent(second.agent);
+    session.send('now add a test');
+    await session.idle();
+    expect(second.tasks[0].prompt).toBe('now add a test');
+    expect(session.get().turns[1].handoff).toBeUndefined();
+    expect(existsSync(join(cwd, '.genaicode', 'handoff'))).toBe(false);
+    // Its tools still reach it: only the text is left alone.
+    expect(second.tasks[0].mcpServers?.some((server) => server.name === 'genaicode_progress')).toBe(true);
+  });
+
   it('hands the conversation over to the next agent', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'handoff-'));
     const first = fakeAgent(

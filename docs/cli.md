@@ -510,7 +510,7 @@ model and session; `/effort high` sets how hard the agent thinks from the next p
 runs out (`/fallback off` stops it); `/help` lists the rest, and the browser offers them as you type `/`. In the browser the composer is one card: an agent chip (agent, model, effort for an agent that takes one, fallback), **Plan**, **Ask first / Auto-approve all**, **Stop** and the submit button (**Send**, **Steer** or **Queue**, for what Enter does) sit in a row under the prompt field; a new chat names the folder it starts in above it (in `--home` mode: recent folders, a path, the home folder, or **Choose…** with the system's folder dialog in the desktop app), and files can be attached, pasted (a copied screenshot) or dropped on the chat: they are kept in `.genaicode/uploads/` in the project (git-ignored, 20 MB each, 8 per prompt) and the agent gets their paths. An edit step shows its diff, and the path of a file the agent read or edited opens the file beside the chat (text files inside the project only). `/agent codex` hands the
 conversation over: codex gets a recap and a transcript file in `.genaicode/handoff/`, and
 switching back resumes the earlier agent's own session (`/agent codex --fresh` starts with no
-context).
+context). Antigravity on your Google sign-in gets only what you type, so it starts without the earlier conversation.
 
 A session from `genaicode sessions` continues the same way, in whichever agent you like:
 

@@ -799,7 +799,9 @@ session.send('Now cover it with a test'); // resumes the same agent session
   for it to read when the recap is not enough. Switching back to an agent resumes its own
   session and tells it only what it missed. `setAgent(agent, { handoff: false })`, or
   `handoff: false` in the options, starts the agent fresh; `handoff: { dir }` moves the
-  transcripts. `turn.handoff` records what a turn was told. `reset()` forgets every agent
+  transcripts. An agent with
+  `capabilities.verbatimPrompt` (`antigravity()` without `authMethod`) gets the prompt as written:
+  no recap, no transcript, no tool reminder. `turn.handoff` records what a turn was told. `reset()` forgets every agent
   session, with no handoff.
 - `transformPrompt(text)` rewrites what reaches the agent (a briefing, a context prefix)
   while turns, the queue and steered input keep the text given to `send()`.
