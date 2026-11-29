@@ -46,6 +46,8 @@ export function antigravity(options: AntigravityAgentOptions = {}): CodingAgent 
       resume: true,
       approvals: true,
       permissions: { approval: ['ask', 'auto-approve', 'deny'], sandbox: ['workspace-write', 'unrestricted'] },
+      // On the person's own Google sign-in (or one this driver cannot tell), the prompt stays theirs.
+      ...(options.authMethod ? {} : { verbatimPrompt: true }),
     },
     args: (task) => antigravityAcpArgs(task, options),
     drive: (session) => driveAntigravity(session, options),

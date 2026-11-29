@@ -48,9 +48,17 @@ So GenAIcode keeps two things apart:
   hands tasks to others without asking you each time. The command line starts it only when you
   ask and set a session budget. Claude Code and Antigravity take part on API billing only. Agents
   with an API key set join a team by themselves; an agent on its own sign-in (Codex, Copilot CLI,
-  opencode, Muse) joins only when you name it. See [Work with a pack](cli.md#work-with-a-pack).
+  opencode, Muse) joins only when you name it on the command line. Naming it records your choice;
+  whether that provider's terms allow it is yours to check. See [Work with a pack](cli.md#work-with-a-pack).
 
-Anything that can get an account suspended or run up a bill is off until you turn it on. This
+The command line's `--pack` and `--delegate` are built so that automatic delegation, an agent on
+its own sign-in and an agent a budget cannot follow each need you to ask for them. That is a
+design aim for those two flags, not a guarantee about your account or your bill: a budget is a
+threshold on the usage agents report, and GenAIcode cannot see which plan or project a provider
+charges. In a chat, switching agents hands the next one a recap of the conversation, on
+that agent's own sign-in too. Antigravity on your Google sign-in is the exception: it gets your
+prompt as you wrote it, with no recap and no reminder about tools, so it starts without the
+earlier conversation. This
 page describes how GenAIcode reads the providers' terms on the day of a release; it is not legal
 advice, and the terms can change.
 

@@ -75,7 +75,7 @@ it('keeps identical approval ids, project files and spent budgets with their cha
       };
     },
   };
-  const launch = async (restoreChats = false, stateDir = join(root, 'state')) => {
+  const launch = async (restoreChats = false, stateDir = join(root, 'state'), restoreAgents?: string[]) => {
     const stdin = new PassThrough();
     let address = '';
     const env = { HOME: root, GENAICODE_HOME: stateDir };
@@ -92,6 +92,7 @@ it('keeps identical approval ids, project files and spent budgets with their cha
       budget: { maxCostUsd: 10 },
       maxChats: 2,
       restoreChats,
+      ...(restoreAgents ? { restoreAgents } : {}),
       env,
       openUrl: (url) => {
         address = url;
@@ -271,6 +272,10 @@ it('keeps identical approval ids, project files and spent budgets with their cha
     });
     expect(await server.view(again.chat)).toContain('Stopped when the app quit.');
     expect(budgets.length).toBe(runsBeforeRestore);
+    // A launch that does not restore on this agent brings the chat back without its session.
+    await server.close();
+    server = await launch(true, undefined, []);
+    expect(await server.view(again.chat)).toContain('does not continue on helper unless you name it with -a');
   } finally {
     await server.close();
     await rm(root, { recursive: true, force: true });

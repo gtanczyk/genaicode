@@ -11,7 +11,7 @@ import type { AgentBudget, CodingAgent } from '../agents/types.js';
 
 /**
  * How an agent is paid for in automatic delegation. `api`: a key or cloud project set for this
- * launch. `plan`: the agent's own sign-in, where its provider allows a program to drive it.
+ * launch. `plan`: the agent's own sign-in, which the person opts in to by naming the agent.
  */
 export type AutomationBilling = 'api' | 'plan';
 
@@ -20,6 +20,8 @@ export interface AutomationAgent {
   billing: AutomationBilling;
   /** Whether the agent reports the tokens it spends, so a session budget can stop it. */
   metered: boolean;
+  /** What its usage reports leave out, when a budget sees only part of what it spends. */
+  usageGap?: string;
 }
 
 const on = (value: string | undefined) => !!value?.trim() && !/^(0|false|no|off)$/i.test(value.trim());
@@ -35,6 +37,8 @@ interface Entry {
   needs: string;
   /** Set on an agent that reports no token usage: a budget cannot stop it. */
   unmetered?: true;
+  /** What the agent's usage reports leave out. */
+  usageGap?: string;
   /** How it would be billed in this environment, or undefined when it cannot take part. */
   billing(env: NodeJS.ProcessEnv): AutomationBilling | undefined;
   create(env: NodeJS.ProcessEnv, agentMcp: boolean): CodingAgent;
@@ -65,7 +69,13 @@ const ENTRIES: readonly Entry[] = [
         onlyTaskMcpServers: agentMcp ? false : 'when-listed',
       }),
   },
-  { name: 'copilot', needs: 'its GitHub Copilot sign-in', billing: () => 'plan', create: () => copilot() },
+  {
+    name: 'copilot',
+    needs: 'its GitHub Copilot sign-in',
+    usageGap: 'reports output tokens only',
+    billing: () => 'plan',
+    create: () => copilot(),
+  },
   {
     name: 'cursor',
     needs: 'CURSOR_API_KEY',
@@ -108,7 +118,10 @@ export const AUTOMATION_AGENTS: readonly string[] = ENTRIES.map((entry) => entry
 export function automationRoster(env: NodeJS.ProcessEnv, agentMcp = false): AutomationAgent[] {
   return ENTRIES.flatMap((entry) => {
     const billing = entry.billing(env);
-    return billing ? [{ agent: entry.create(env, agentMcp), billing, metered: !entry.unmetered }] : [];
+    const usageGap = entry.unmetered ? 'reports no token usage' : entry.usageGap;
+    return billing
+      ? [{ agent: entry.create(env, agentMcp), billing, metered: !entry.unmetered, ...(usageGap ? { usageGap } : {}) }]
+      : [];
   });
 }
 

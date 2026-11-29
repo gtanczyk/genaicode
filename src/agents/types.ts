@@ -365,6 +365,12 @@ export interface AgentCapabilities {
   /** Honors `AgentTask.mcpServers`. */
   mcp?: boolean;
   /**
+   * The agent gets the person's prompt as they wrote it: a session adds no recap of turns another
+   * agent ran and no reminder about its tools. For an agent on a personal sign-in whose provider
+   * does not let a program supply the conversation (`antigravity()` without `authMethod`).
+   */
+  verbatimPrompt?: boolean;
+  /**
    * Runs on a provider's servers (managed and hosted agents): MCP servers on this machine's
    * loopback do not reach it, so a session gives it no `ask_user`.
    */

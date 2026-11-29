@@ -96,6 +96,8 @@ export interface WebRunOptions extends UiRunOptions {
   setInterruptGuard?(guard?: () => boolean): void;
   maxChats?: number;
   restoreChats?: boolean;
+  /** With `restoreChats`: the agents a saved chat may come back on. Default: any of `agents`. */
+  restoreAgents?: readonly string[];
   /** `genaicode chat --web`: open the browser on the terminal's session right away. */
   openWeb?: boolean;
   host?: string;
@@ -628,7 +630,10 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
       artifactPool,
     );
     const agents = webOptions.agents.map((agent) => (agent as Partial<Pack>).forChat?.(id, pool) ?? agent);
-    const sameAgent = saved && agents.some((a) => a.name === saved.session.agent);
+    const sameAgent =
+      saved &&
+      agents.some((a) => a.name === saved.session.agent) &&
+      (!webOptions.restoreAgents || webOptions.restoreAgents.includes(saved.session.agent));
     const previous = sameAgent ? saved.session : undefined;
     // Read-only: the agent finds sessions and drafts a handoff, and the person sends it.
     const localTools = webOptions.perChatSessionIndex
@@ -719,7 +724,11 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
         });
         if (saved.drafts?.length) chat.recoverPrompts(saved.drafts);
         if (!sameAgent)
-          chat.note(`Saved agent ${state.agent} is unavailable. Continuing with ${chat.get().session.agent}.`);
+          chat.note(
+            agents.some((a) => a.name === state.agent)
+              ? `This launch does not continue on ${state.agent} unless you name it with -a. Continuing with ${chat.get().session.agent} in a new session.`
+              : `Saved agent ${state.agent} is unavailable. Continuing with ${chat.get().session.agent}.`,
+          );
         if (saved.interrupted) chat.note('Stopped when the app quit. Send a prompt to continue.');
       }
     } catch (error) {

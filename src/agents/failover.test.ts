@@ -325,6 +325,16 @@ describe('session failover', () => {
     expect(session.get().turns).toHaveLength(1);
   });
 
+  it('gives a verbatimPrompt agent that takes over the prompt as written', async () => {
+    const claude = fake('claude', [out('quota')], [{ type: 'file-change', paths: ['a.ts'] }]);
+    const agy = fake('antigravity', [{ text: 'ok' }]);
+    const verbatim = { ...agy.agent, capabilities: { ...agy.agent.capabilities, verbatimPrompt: true } };
+    const session = createAgentSession({ agent: claude.agent, cwd: dir, fallback: [claude.agent, verbatim] });
+    session.send('fix the bug');
+    await session.idle();
+    expect(agy.tasks[0]!.prompt).toBe('fix the bug');
+  });
+
   it('moves to the next agent, says so, and runs the prompt again there', async () => {
     const claude = fake('claude', [out('quota')], [{ type: 'file-change', paths: ['a.ts'] }]);
     const codex = fake('codex', [{ text: 'ok', sessionId: 'x-1' }, {}]);

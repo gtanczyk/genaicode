@@ -5,7 +5,7 @@ const billing = (env: NodeJS.ProcessEnv) =>
   Object.fromEntries(automationRoster(env).map((entry) => [entry.agent.name, entry.billing]));
 
 describe('automationRoster', () => {
-  it('offers on their own sign-in only the agents whose provider allows it', () => {
+  it('offers on their own sign-in only the agents that can be named for it', () => {
     expect(billing({ CLAUDE_CODE_OAUTH_TOKEN: 'subscription' })).toEqual({
       codex: 'plan',
       copilot: 'plan',

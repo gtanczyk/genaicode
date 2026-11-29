@@ -382,7 +382,7 @@ its **Settings › Team** is the one a `--pack` launch from the command line rea
 
 How each agent can take part:
 
-| agent        | on API billing, when you set                                                                               | on its own sign-in, when you name it |
+| agent        | signs in with a key, when you set                                                                          | on its own sign-in, when you name it |
 | ------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | Claude Code  | `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`   | no                                   |
 | Antigravity  | `GEMINI_API_KEY`, or `GOOGLE_GENAI_USE_VERTEXAI=true` with `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | no                                   |
@@ -394,9 +394,18 @@ How each agent can take part:
 | Muse         | `META_API_KEY`                                                                                             | yes                                  |
 | opencode     |                                                                                                            | yes (its own provider credentials)   |
 
+The table says how each agent signs in, not who is charged: that is between you and the provider
+of the key or the plan. Cursor may count a key against the same plan as its editor, Muse and
+Mistral Vibe choose between a key and a saved sign-in themselves, and for opencode it depends on
+the provider you configured. Whether a provider's terms allow a program to drive an agent on
+your own sign-in is yours to check: naming the agent records your choice, nothing more.
+
 A bare `--pack` with no saved team takes only the agents whose key is set. An agent on its own
-sign-in joins when you name it, in `--pack lead:members`, with `-a` or in `.genaicode/pack.json`:
-naming it is how you opt in. Naming an agent that cannot take part stops the launch with what it
+sign-in joins when you name it on the command line, in `--pack lead:members` or with `-a`:
+naming it is how you opt in. A team in `.genaicode/pack.json` is not that, since the file can
+come with the repository: when it names such an agent, `--pack` stops and shows the command
+that confirms the team, and `--delegate` leaves the agent out and says so. `--restore` with
+`--delegate` does not resume a chat that ran on a sign-in unless you name its agent with `-a`. Naming an agent that cannot take part stops the launch with what it
 needs. A Google Cloud project alone does not select Vertex AI, since many shells export one for
 other tools. With a key set, Claude Code, Codex, Antigravity and Gemini CLI are told to use it
 and leave the sign-in alone; for Cursor, Mistral Vibe and Muse genaicode checks that the key is
@@ -404,10 +413,12 @@ set and the agent's own CLI picks it up. `--delegate` starts the chat on an agen
 a key unless you choose another with `-a`.
 
 Set a session budget with `--max-tokens`. `--max-cost` alone is enough for a team of Claude only,
-since only Claude Code reports its cost; with any other agent in the team add `--max-tokens`. Budgets
-count reported usage, and an agent that reports it at the end of a turn can go over before it is stopped.
-Muse and Mistral Vibe report no usage, so a budget does not limit them: they join only when you
-name them, key or not, and the launch says so.
+since only Claude Code reports its cost; with any other agent in the team add `--max-tokens`. A budget
+is a threshold on the usage agents report, not a guaranteed ceiling on spend: an agent that reports
+at the end of a turn can go over before it is stopped, and workers running side by side can pass
+it together. Copilot CLI reports output tokens only. Muse and Mistral Vibe report no usage, so
+a budget does not limit them: they join only when you name them, key or not. The launch says
+which agents of the team a budget does not fully cover.
 
 Claude Code runs in its bare mode there (`claude --bare`), which is what keeps it off the plan
 login. It reads the `CLAUDE.md` of the task's directory, but not your user-level `CLAUDE.md`,
@@ -499,7 +510,7 @@ model and session; `/effort high` sets how hard the agent thinks from the next p
 runs out (`/fallback off` stops it); `/help` lists the rest, and the browser offers them as you type `/`. In the browser the composer is one card: an agent chip (agent, model, effort for an agent that takes one, fallback), **Plan**, **Ask first / Auto-approve all**, **Stop** and the submit button (**Send**, **Steer** or **Queue**, for what Enter does) sit in a row under the prompt field; a new chat names the folder it starts in above it (in `--home` mode: recent folders, a path, the home folder, or **Choose…** with the system's folder dialog in the desktop app), and files can be attached, pasted (a copied screenshot) or dropped on the chat: they are kept in `.genaicode/uploads/` in the project (git-ignored, 20 MB each, 8 per prompt) and the agent gets their paths. An edit step shows its diff, and the path of a file the agent read or edited opens the file beside the chat (text files inside the project only). `/agent codex` hands the
 conversation over: codex gets a recap and a transcript file in `.genaicode/handoff/`, and
 switching back resumes the earlier agent's own session (`/agent codex --fresh` starts with no
-context).
+context). Antigravity on your Google sign-in gets only what you type, so it starts without the earlier conversation.
 
 A session from `genaicode sessions` continues the same way, in whichever agent you like:
 
