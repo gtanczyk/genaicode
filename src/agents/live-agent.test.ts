@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -18,6 +18,7 @@ const server = join(dir, 'fake-server.mjs');
 writeFileSync(
   server,
   `import { createInterface } from 'node:readline';
+import { writeFileSync } from 'node:fs';
 const codex = process.argv.includes('app-server');
 const mode = process.env.FAKE_MODE ?? 'basic';
 const send = (value) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...value }) + '\\n');
@@ -25,6 +26,7 @@ const note = (method, params) => send({ method, params: codex ? { threadId: 'th-
 let initParams = {};
 let started = {};
 let turnParams = {};
+let restored = false;
 let receipt;
 const decisions = [];
 let decidedAll = false;
@@ -71,11 +73,20 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     return museFinish();
   }
   if (msg.method === 'initialize') { initParams = msg.params ?? {}; return send({ id: msg.id, result: {} }); }
+  if (msg.method === 'thread/unarchive') {
+    restored = true;
+    return send({ id: msg.id, result: {} });
+  }
+  if (msg.method === 'thread/archive') {
+    if (mode === 'background') writeFileSync(process.env.FAKE_ARCHIVE, msg.params.threadId);
+    return send({ id: msg.id, result: {} });
+  }
   if (msg.method === 'thread/start') {
     started = msg.params;
     return send({ id: msg.id, result: { thread: { id: 'th-1' }, model: 'gpt-5', reasoningEffort: 'medium' } });
   }
   if (msg.method === 'thread/resume') {
+    if (mode === 'background' && !restored) return send({ id: msg.id, error: { code: -32000, message: 'session is archived. Run codex unarchive.' } });
     started = { ...msg.params, resumed: msg.params.threadId };
     if (mode === 'usage-replay') note('thread/tokenUsage/updated', { turnId: 'old', tokenUsage: { total: { inputTokens: 1000, outputTokens: 80, cachedInputTokens: 500 } } });
     const collab = process.env.FAKE_COLLAB_MODE
@@ -97,6 +108,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       update(1015, 85, 510, { inputTokens: 5, outputTokens: 3, cachedInputTokens: 2 });
       note('turn/completed', { turn: { id: 'tu-1', status: 'completed' } });
       return;
+    }
+    if (mode === 'thread-options' || mode === 'background') {
+      send({ id: msg.id, result: { turn: { id: 'tu-1' } } });
+      return finishTurn(JSON.stringify(started));
     }
     if (codex && started.resumed && (msg.params.threadId !== started.resumed || !started.excludeTurns)) return send({ id: msg.id, error: { code: -32602, message: 'Invalid resumed turn' } });
     send({ id: msg.id, result: codex ? { turn: { id: 'tu-1' } } : { turnId: 'tu-1' } });
@@ -205,6 +220,41 @@ describe('codexLive', () => {
       error: expect.stringContaining('active turn'),
     });
   });
+  it('archives a PR worker after each round and resumes the same thread for its next round', async () => {
+    const marker = join(dir, 'review.activity');
+    const agent = codexLive({ command: codexBin });
+    const worker = {
+      prompt: 'review',
+      cwd: dir,
+      env: { ...env('background'), FAKE_ARCHIVE: marker },
+      threadHistory: 'archive' as const,
+    };
+    const first = await agent.run(worker).result;
+    expect(first).toMatchObject({ ok: true, sessionId: 'th-1' });
+    expect(readFileSync(marker, 'utf8')).toBe('th-1');
+    rmSync(marker);
+    const next = await agent.run({ ...worker, prompt: 'next round', resume: first.sessionId }).result;
+    expect(next).toMatchObject({ ok: true, sessionId: 'th-1' });
+    expect(JSON.parse(next.text!)).toHaveProperty('resumed', 'th-1');
+    expect(readFileSync(marker, 'utf8')).toBe('th-1');
+  });
+  it('keeps temporary turns out of history and preserves the thread id on resume', async () => {
+    const agent = codexLive({ command: codexBin });
+    const task = { prompt: 'review', cwd: dir, env: env('thread-options'), threadHistory: 'temporary' as const };
+    const temporary = await agent.run(task).result;
+    expect(temporary.ok).toBe(true);
+    expect(temporary.sessionId).toBeUndefined();
+    expect(JSON.parse(temporary.text!)).toHaveProperty('ephemeral', true);
+    for (const saved of [
+      { ...task, resume: 'th-1' },
+      { ...task, threadHistory: undefined },
+    ]) {
+      const result = await agent.run(saved).result;
+      expect(result).toMatchObject({ ok: true, sessionId: 'th-1' });
+      expect(JSON.parse(result.text!)).not.toHaveProperty('ephemeral');
+    }
+  });
+
   it('runs one turn and folds its events', async () => {
     const run = codexLive({ command: codexBin }).run({ prompt: 'go', cwd: dir, env: env('basic') });
     const events = await collect(run);

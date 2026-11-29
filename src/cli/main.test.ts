@@ -835,6 +835,19 @@ describe('genaicode CLI', () => {
     expect(await main(aborted.cli)).toBe(EXIT_ABORTED);
   });
 
+  it('keeps genaicode run temporary unless the PR review is saved or resumed', async () => {
+    for (const [flags, expected] of [
+      [[], 'temporary'],
+      [['--keep-session'], undefined],
+      [['--resume', 'pr-1'], undefined],
+    ] as const) {
+      const agent = fakeAgent('codex', [{ events: [], result: completed }]);
+      const { cli } = environment({ argv: ['run', '-a', 'codex', ...flags, 'review'], agents: [agent] });
+      expect(await main(cli)).toBe(EXIT_OK);
+      expect(agent.tasks[0]?.threadHistory).toBe(expected);
+    }
+  });
+
   it('sends a failed check back to the agent', async () => {
     const agent = fakeAgent('alpha', [{ events: [], result: completed }]);
     const checks: string[] = [];

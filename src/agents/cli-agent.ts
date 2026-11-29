@@ -44,7 +44,7 @@ export interface CliAgentDefinition {
    * server to start first. The process starts once it resolves.
    */
   prepare?(task: AgentTask, context: PrepareContext): PreparedRun | Promise<PreparedRun>;
-  createParser(): AgentOutputParser;
+  createParser(task: AgentTask): AgentOutputParser;
   /** Write the prompt to stdin and allow `AgentRun.steer`. */
   input?: CliAgentInput;
   /** Adjust the child environment (the caller's `task.env` or `process.env`). */
@@ -85,7 +85,7 @@ function runCliAgent(definition: CliAgentDefinition, task: AgentTask): AgentRun 
   const input = definition.input ? stdinInput(definition, definition.input, task) : undefined;
   let reflow = () => {};
   const start = (plan: Extract<SpawnPlan, { ok: true }>) => {
-    const parser = definition.createParser();
+    const parser = definition.createParser(task);
     let pressure = false;
     const flow = () => (pressure && !input?.waiting() ? started.pause() : started.resume());
     const started = startProcess({

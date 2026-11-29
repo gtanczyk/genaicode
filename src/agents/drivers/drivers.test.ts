@@ -213,6 +213,16 @@ describe('claude driver', () => {
 });
 
 describe('codex driver', () => {
+  it('runs temporary PR reviews without a saved thread or an id to resume', () => {
+    const task = { prompt: 'review', cwd: '.', threadHistory: 'temporary' as const };
+    const thread = { type: 'thread.started', thread_id: 'review-id' };
+    expect(codexArgs(task)).toContain('--ephemeral');
+    expect(createCodexParser(task).event(thread)).toEqual([]);
+    const resumed = { ...task, resume: 'review-id' };
+    expect(codexArgs(resumed)).not.toContain('--ephemeral');
+    expect(createCodexParser(resumed).event(thread)).toEqual([{ type: 'session', sessionId: 'review-id' }]);
+  });
+
   it('maps task options to exec flags', () => {
     expect(codexArgs({ prompt: 'go', cwd: '.', model: 'gpt', effort: 'high' })).toEqual([
       'exec',

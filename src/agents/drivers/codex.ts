@@ -87,6 +87,7 @@ export function codexArgs(task: AgentTask, options: CodexAgentOptions = {}): str
   exclusiveOption('codex', 'sandbox', options.sandbox !== undefined, 'sandbox', permissions.sandbox !== undefined);
   const flags = codexPermissionFlags(permissions);
   const args = ['exec', '--json'];
+  if (task.threadHistory === 'temporary' && !task.resume) args.push('--ephemeral');
   if (!permissions.sandbox) args.push('--sandbox', options.sandbox ?? 'workspace-write');
   args.push(...flags.args);
   if (options.skipGitRepoCheck ?? true) args.push('--skip-git-repo-check');
@@ -230,7 +231,7 @@ export function codexMcpOverrides(
   return { args, env };
 }
 
-export function createCodexParser(): AgentOutputParser {
+export function createCodexParser(task: Pick<AgentTask, 'threadHistory' | 'resume'> = {}): AgentOutputParser {
   let outcome: AgentOutcome | undefined;
 
   return {
@@ -246,7 +247,8 @@ export function createCodexParser(): AgentOutputParser {
 
       if (type === 'thread.started') {
         const sessionId = stringField(value, 'thread_id');
-        if (sessionId) events.push({ type: 'session', sessionId });
+        if (sessionId && (task.threadHistory !== 'temporary' || task.resume))
+          events.push({ type: 'session', sessionId });
       } else if (type === 'item.started' && item) {
         if (itemType === 'command_execution') {
           events.push({ type: 'tool-start', ...withId, name: 'shell', input: { command: item.command } });

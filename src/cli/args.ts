@@ -162,6 +162,7 @@ export type CliCommand =
       model?: string;
       effort?: string;
       maxTurns?: number;
+      keepSession?: boolean;
       resume?: string;
       /** `--from <id>`: take over this session of any agent. */
       from?: string;
@@ -752,6 +753,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
           resume: { type: 'string', short: 'r' },
           from: { type: 'string' },
           timeout: { type: 'string' },
+          'keep-session': { type: 'boolean' },
           verify: { type: 'string' },
           'max-repairs': { type: 'string' },
           json: { type: 'boolean' },
@@ -773,6 +775,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
       maxTurns: optionalNumber(values['max-turns'], '--max-turns'),
       resume: values.resume,
       ...(values.from ? { from: values.from } : {}),
+      ...(values['keep-session'] ? { keepSession: true } : {}),
       timeoutMs: timeout === undefined ? undefined : timeout * 1000,
       verify: values.verify,
       maxRepairs: optionalNumber(values['max-repairs'], '--max-repairs') ?? 2,
