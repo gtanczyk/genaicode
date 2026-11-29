@@ -10,8 +10,6 @@ fails. Merging to master refreshes the `release` PR; merging that publishes to n
 
 ### Added
 
-- **Follow the wolf pack across an illustrated ridge in every activity radar view.** (#402)
-
 - **Explore thread activity over time on a rotatable map of linked conversations.** (#400)
 
 - **Explore agent activity and connected threads from All sessions.** (#399)
@@ -19,6 +17,8 @@ fails. Merging to master refreshes the `release` PR; merging that publishes to n
 - **Check agent quotas over MCP and approve a substitute worker in Needs you.** (#398)
 
 ### Fixed
+
+- **See more threads below the compact activity radar header.** (#403)
 
 - **Read full plan windows and connection status in the branded sidebar footer.** (#396)
 
