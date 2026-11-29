@@ -136,7 +136,6 @@ const ASSET_TYPES: Record<string, string> = {
   'wolf-64.png': 'image/png',
   'wolf.webp': 'image/webp',
   'wolf-dark.webp': 'image/webp',
-  'radar-pack.webp': 'image/webp',
   'bark.mp3': 'audio/mpeg',
 };
 
