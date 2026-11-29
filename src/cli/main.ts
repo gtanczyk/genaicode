@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { supportHelp } from '../support.js';
 import { detectAgents } from '../agents/discovery.js';
 import type { AgentBudget, AgentEvent, AgentResult, AgentTask, CodingAgent, McpServer } from '../agents/types.js';
+import { failedRun } from '../agents/runtime.js';
 import { withFallback } from '../agents/failover.js';
 import { runWithVerify, type VerifyReport } from '../agents/verify.js';
 import { defaultAgents } from '../agents/defaults.js';
@@ -429,7 +430,8 @@ Run options:
   -r, --resume <id>       Continue the saved agent session with this id
       --keep-session      Save this run in Codex so you can resume it later
       --from <id>         Continue a session of another agent: the agent gets a recap of it and
-                          the transcript to read (ids: "genaicode sessions")
+                          the transcript to read (ids: "genaicode sessions"). Personal Antigravity
+                          sign-in prints a draft for you to paste.
       --timeout <sec>     Stop the agent after this many seconds
       --verify <command>  Shell command that checks the work; on failure its output goes
                           back to the agent for another attempt
@@ -2308,13 +2310,6 @@ async function runTask(
 
   const picked = pickAgent(cli, agents, options.agent);
   if (!picked || !knownAgents(cli, agents, options.fallback)) return EXIT_USAGE;
-  const agent = options.fallback?.length
-    ? withFallback([
-        picked,
-        ...options.fallback.flatMap((name) => agents.filter((one) => one.name === name && one !== picked)),
-      ])
-    : picked;
-
   const cwd = resolve(cli.cwd, options.cwd ?? '.');
   let handoff = '';
   if (options.from) {
@@ -2325,6 +2320,26 @@ async function runTask(
       return EXIT_USAGE;
     }
   }
+  const chain = [
+    picked,
+    ...(options.fallback ?? []).flatMap((name) => agents.filter((one) => one.name === name && one !== picked)),
+  ];
+  const candidates = chain.map((candidate): CodingAgent => {
+    if (!handoff || !candidate.capabilities.verbatimPrompt) return candidate;
+    return {
+      ...candidate,
+      run(task) {
+        const message = `Review and paste the draft into ${candidate.name} to continue this session manually.`;
+        cli.stdout.write(
+          options.json
+            ? `${JSON.stringify({ type: 'handoff-draft', agent: candidate.name, prompt: task.prompt })}\n`
+            : `${task.prompt}\n`,
+        );
+        return failedRun(message);
+      },
+    };
+  });
+  const agent = candidates.length > 1 ? withFallback(candidates) : candidates[0]!;
   const task: AgentTask = {
     prompt: handoff + prompt,
     ...(!options.keepSession && !options.resume ? { threadHistory: 'temporary' } : {}),

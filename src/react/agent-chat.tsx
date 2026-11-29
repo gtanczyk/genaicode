@@ -517,13 +517,16 @@ export function AgentChat(props: AgentChatProps) {
   const revealSeen = useRevealRegistry(state.turns, (turn) => `${conversation}:${turn.id}`);
   state.turns.forEach((turn, index) => {
     flush(index);
+    // The session can still be asking about a retry after its last provider turn failed.
+    const awaitingHandoff =
+      turn.result?.status === 'failed' && index === state.turns.length - 1 && state.status === 'running';
     items.push(
       <RevealTurn.Provider key={`${conversation}:${turn.id}`} value={`${conversation}:${turn.id}`}>
         <Turn
           turn={turn}
           now={turn.result && turn.endedAt !== undefined ? turn.endedAt : now}
           cwd={state.cwd}
-          pending={turn.result ? NO_APPROVALS : state.approvals}
+          pending={!turn.result || awaitingHandoff ? state.approvals : NO_APPROVALS}
           onApprove={onApproveLatest}
           onAutoApprove={onAutoApproveLatest}
           onPackAction={props.disabled ? undefined : onPackActionLatest}
@@ -1031,6 +1034,7 @@ function TurnView({
     // With the tasks in the host's panel, their approvals stay here in the transcript.
     if (
       packShown &&
+      running &&
       !onOpenTasks &&
       pending.length &&
       item.kind === 'approval' &&

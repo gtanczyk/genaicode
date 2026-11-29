@@ -779,6 +779,8 @@
   gap: 6px;
 }
 .gc-question-item legend {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   padding: 0;
   margin-bottom: 6px;
   font-weight: 500;

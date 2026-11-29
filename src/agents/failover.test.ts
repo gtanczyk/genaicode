@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { parseCli } from '../cli/args.js';
 import { parseSlash } from '../ui/format.js';
 import { cliAgent } from './cli-agent.js';
@@ -382,7 +382,7 @@ describe('session failover', () => {
     expect(session.get().turns[2]!.handoff).toMatchObject({ turns: 1, agents: ['claude'] });
   });
 
-  it('tells the next agent what the user steered into the failed turn', async () => {
+  function steerableUntilQuota() {
     const gate = { open: () => {} };
     const claude: CodingAgent = {
       ...fake('claude').agent,
@@ -402,6 +402,43 @@ describe('session failover', () => {
         };
       },
     };
+    return { claude, gate };
+  }
+
+  it.each(['send', 'cancel', 'stop', 'second fallback'])(
+    'reviews verbatim retries with steering (%s)',
+    async (choice) => {
+      const { claude, gate } = steerableUntilQuota();
+      const agy = fake('antigravity');
+      const backup = { ...agy.agent, capabilities: { verbatimPrompt: true } };
+      const session = createAgentSession({
+        agent: claude,
+        cwd: dir,
+        fallback: choice === 'second fallback' ? [fake('codex', [out('quota')]).agent, backup] : [backup],
+        autoApprove: () => 'approve',
+        transformPrompt: (prompt) => 'host prefix: ' + prompt,
+      });
+      session.addContext('host context');
+      session.send('Change the API');
+      session.send('Keep compatibility');
+      session.send('Write tests too');
+      gate.open();
+      await vi.waitFor(() => expect(session.get().approvals).toHaveLength(1));
+      const [request] = session.get().approvals;
+      const draft = 'Change the API\n\nKeep compatibility\n\nWrite tests too';
+      expect(request!.questions![0]!.question).toBe('Send this exact text to antigravity?\n\n' + draft);
+      expect(agy.tasks).toHaveLength(0);
+      const send = choice === 'send' || choice === 'second fallback';
+      if (choice === 'stop') session.stop();
+      else session.answer(request!.id, { handoff: [send ? 'Send to antigravity' : 'Cancel'] });
+      await session.idle();
+      expect(agy.tasks.map((t) => t.prompt)).toEqual(send ? [draft] : []);
+      expect(session.get().approvals).toEqual([]);
+    },
+  );
+
+  it('tells the next agent what the user steered into the failed turn', async () => {
+    const { claude, gate } = steerableUntilQuota();
     const codex = fake('codex');
     const session = createAgentSession({ agent: claude, cwd: dir, fallback: [codex.agent] });
     session.send('Change the API');

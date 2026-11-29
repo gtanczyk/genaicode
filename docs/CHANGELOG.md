@@ -8,6 +8,11 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+### Fixed
+
+- **Review follow-up instructions before retrying on a personal Antigravity login.** (#409)
+  - Chat shows your request and mid-turn additions together before sending. With `run --from`, a personal Antigravity login produces a draft you can paste yourself.
+
 ## 3.9.0 — 2026-11-29
 
 Agent handoffs are now manual by default. If you used `sessions_send`, review the prepared message

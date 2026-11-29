@@ -905,6 +905,25 @@ describe('AgentChat', () => {
     expect($('.gc-approval.gc-done')?.textContent).toContain('Not answered');
   });
 
+  it('lets the user answer the handoff review after the provider turn fails', () => {
+    const state = fixture();
+    const draft = 'Change the API\n\nKeep compatibility';
+    const request: SessionState['approvals'][number] = {
+      id: 'handoff-2',
+      kind: 'question',
+      questions: [{ id: 'handoff', question: draft, options: [{ label: 'Cancel' }, { label: 'Send to antigravity' }] }],
+    };
+    const failed = state.turns.at(-1)!;
+    failed.result = { ok: false, status: 'failed', exitCode: 1, signal: null, failure: { kind: 'quota' } };
+    failed.entries = [{ kind: 'approval', request }];
+    state.approvals = [request];
+    const onAnswer = vi.fn();
+    render({ state, foldSteps: true, onAnswer });
+    expect($('.gc-question legend').textContent).toBe(draft);
+    click(button('Send to antigravity')!);
+    expect(onAnswer).toHaveBeenCalledWith(request.id, { handoff: ['Send to antigravity'] });
+  });
+
   it('fills the host slots', () => {
     render({
       renderPrompt: (prompt) => (prompt.includes('clean') ? null : prompt.split('Operator: ')[1]),

@@ -75,6 +75,52 @@ function pathWith(...commands: string[]): string {
   return dir;
 }
 
+describe('run --from', () => {
+  it.each(['direct', 'fallback', 'paid'])('handles a %s destination', async (route) => {
+    const cwd = mkdtempSync(join(tmpdir(), 'genaicode-from-'));
+    dirs.push(cwd);
+    const alpha = fakeAgent('alpha', [
+      {
+        events: [],
+        result: { ...completed, status: 'failed', ok: false, failure: { kind: 'quota' } },
+      },
+    ]);
+    const agy = fakeAgent('antigravity', [{ events: [], result: completed }]);
+    const agents: CodingAgent[] = [
+      {
+        ...alpha,
+        sessions: {
+          name: 'alpha',
+          where: 'local',
+          list: async () => [{ source: 'alpha', agent: 'alpha', id: 's1', where: 'local', updatedAt: 1, cwd }],
+          read: async () => [{ id: 1, agent: 'alpha', prompt: 'Earlier request', startedAt: 1, entries: [] }],
+        },
+      },
+      { ...agy, capabilities: { verbatimPrompt: route !== 'paid' } },
+    ];
+    const runCheck = vi.fn(async () => ({ exitCode: 0, output: '' }));
+    const target = route === 'fallback' ? ['-a', 'alpha', '--fallback', 'antigravity'] : ['-a', 'antigravity'];
+    const { cli, out } = environment({
+      cwd,
+      agents,
+      runCheck,
+      argv: ['run', ...target, '--from', 's1', '--verify', 'check', '--json', 'Finish it'],
+    });
+    expect(await main(cli)).toBe(route === 'paid' ? EXIT_OK : EXIT_FAILED);
+    expect(agy.tasks).toHaveLength(route === 'paid' ? 1 : 0);
+    expect(runCheck).toHaveBeenCalledTimes(route === 'paid' ? 1 : 0);
+    expect(alpha.tasks).toHaveLength(route === 'fallback' ? 1 : 0);
+    const events = out()
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    const draft = events.find((event) => event.type === 'handoff-draft');
+    if (route === 'paid') expect(draft).toBeUndefined();
+    else expect(draft?.agent).toBe('antigravity');
+    expect(draft?.prompt ?? agy.tasks[0]?.prompt).toMatch(/Earlier request[\s\S]*Finish it$/);
+  });
+});
+
 describe('parseCli', () => {
   it('parses and validates --artifact-cdn hosts for ui, chat and tower', () => {
     const ui = parseCli(['ui', '--artifact-cdn', 'cdn.jsdelivr.net,unpkg.com', '--artifact-cdn', 'esm.sh']);
