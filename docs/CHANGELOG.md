@@ -8,6 +8,8 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+## 3.9.1 — 2026-11-29
+
 ### Fixed
 
 - **Review follow-up instructions before retrying on a personal Antigravity login.** (#409)
