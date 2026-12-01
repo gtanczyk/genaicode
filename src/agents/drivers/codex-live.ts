@@ -20,6 +20,8 @@ import { exclusiveOption, resolvePermissions } from '../permissions.js';
 import type { PrepareContext, PreparedRun } from '../prepare.js';
 import {
   CODEX_SANDBOX,
+  codexApiKeyArgs,
+  codexApiKeyVariable,
   codexMcpToolEnd,
   mcpName,
   codexOwnServersOff,
@@ -115,25 +117,11 @@ export function codexLive(options: CodexLiveOptions = {}): CodingAgent {
   };
 }
 
-/** The variable holding the API key of an `apiKeyOnly` run, when one is set. */
-export function codexApiKeyVariable(env: NodeJS.ProcessEnv): 'OPENAI_API_KEY' | 'CODEX_API_KEY' | undefined {
-  return env.OPENAI_API_KEY?.trim() ? 'OPENAI_API_KEY' : env.CODEX_API_KEY?.trim() ? 'CODEX_API_KEY' : undefined;
-}
+export { codexApiKeyVariable };
 
 function appServerArgs(task: AgentTask, options: CodexLiveOptions): string[] {
   const args = [...(task.extraArgs ?? [])];
-  if (options.apiKeyOnly) {
-    const env = task.env ?? process.env;
-    const key = codexApiKeyVariable(env);
-    if (!key) throw new Error('Codex automation requires OPENAI_API_KEY.');
-    const url = env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1';
-    // Only the variable name goes on the command line, never the key.
-    for (const setting of [
-      'model_provider="genaicode_openai_api"',
-      `model_providers.genaicode_openai_api={name="OpenAI API",base_url=${JSON.stringify(url)},env_key="${key}",wire_api="responses",requires_openai_auth=false}`,
-    ])
-      args.push('-c', setting);
-  }
+  if (options.apiKeyOnly) args.push(...codexApiKeyArgs(task.env ?? process.env));
   return [...args, 'app-server'];
 }
 

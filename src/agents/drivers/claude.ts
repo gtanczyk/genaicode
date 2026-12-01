@@ -681,8 +681,17 @@ export function createClaudeParser(): AgentOutputParser {
         case 'result': {
           const failed = value.is_error === true || (value.subtype !== undefined && value.subtype !== 'success');
           const text = stringField(value, 'result');
+          const budgetExceeded = value.subtype === 'error_max_budget_usd';
           outcome = failed
-            ? { ok: false, error: text || `Claude stopped: ${String(value.subtype ?? 'error')}.` }
+            ? {
+                ok: false,
+                error:
+                  text ||
+                  (budgetExceeded
+                    ? 'Claude stopped at its cost budget.'
+                    : `Claude stopped: ${String(value.subtype ?? 'error')}.`),
+                ...(budgetExceeded ? { failure: { kind: 'budget' as const } } : {}),
+              }
             : { ok: true };
           const usage = value.usage;
           if (isObject(usage)) {

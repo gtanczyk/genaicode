@@ -8,6 +8,12 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+### Fixed
+
+- **Enforce remaining pack budgets inside lead and worker runs.** (#416)
+  - `pack()` passes the remaining `task.budget` to the lead and to each delegated or continued worker so Claude Code enforces `--max-budget-usd` natively and `error_max_budget_usd` stops the pack as a budget failure.
+  - lib: `codex({ apiKeyOnly: true })` selects the per-process OpenAI API provider in headless `codex exec` runs, matching `codexLive({ apiKeyOnly: true })`.
+
 ## 3.10.0 — 2026-12-01
 
 ### Added

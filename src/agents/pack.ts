@@ -41,6 +41,7 @@ import { decideApproval, reportReply } from './live-agent.js';
 import { personText, withBriefing } from './host-text.js';
 import { redactSecrets } from './redact.js';
 import type {
+  AgentBudget,
   AgentEvent,
   AgentFailure,
   AgentMode,
@@ -1174,6 +1175,11 @@ export function pack(options: PackOptions): Pack {
         return { ...(usage ? { usage } : {}), ...(costUsd !== undefined ? { costUsd } : {}) };
       };
 
+      const budgetLeft = () => {
+        const used = total();
+        return remainingBudget(task.budget, used.usage ?? {}, used.costUsd);
+      };
+
       const stopAll = (cause: PackStopCause) => {
         leadRun?.abort();
         leadReviews.abort();
@@ -1392,6 +1398,7 @@ export function pack(options: PackOptions): Pack {
         workerPrompt: string,
         roster: readonly CodingAgent[],
         resumeSessionId?: string,
+        workerBudget?: AgentBudget,
       ) => {
         let settle!: () => void;
         sub.ended = new Promise<void>((resolve) => (settle = resolve));
@@ -1419,6 +1426,7 @@ export function pack(options: PackOptions): Pack {
           prompt: workerPrompt,
           threadHistory: 'archive',
           cwd: sub.cwd,
+          ...(workerBudget ? { budget: workerBudget } : {}),
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
           ...(passModel ? { model: sub.model } : {}),
           ...(passEffort ? { effort: sub.effort } : {}),
@@ -1517,6 +1525,11 @@ export function pack(options: PackOptions): Pack {
           events.push({ type: 'subtask', id: sub.id, agent: sub.agent.name, event: { type: 'done', result } });
           notify(sub);
           usageChanged();
+          if (!overBudget && result.failure?.kind === 'budget') {
+            overBudget = result.error ?? `The pack reached its budget (${sub.agent.name}).`;
+            events.push({ type: 'error', message: overBudget });
+            stopAll('budget');
+          }
           settle();
         })();
       };
@@ -1534,6 +1547,8 @@ export function pack(options: PackOptions): Pack {
         release?: () => void,
       ): Promise<string> => {
         if (ended.signal.aborted) throw new Error('The run has ended.');
+        const initialBudget = budgetLeft();
+        if (overBudget || initialBudget?.spent) throw new PackActionError('budget', overBudget ?? initialBudget!.spent);
         const repo = await repoRoot(base);
         const mode = wanted === 'shared' ? 'shared' : wanted === undefined || wanted === 'worktree' ? 'worktree' : null;
         if (!mode) throw new Error('`mode` is `worktree` or `shared`.');
@@ -1599,12 +1614,17 @@ export function pack(options: PackOptions): Pack {
             throw error;
           }
         }
+        const workerLeft = budgetLeft();
+        if (overBudget || workerLeft?.spent) {
+          await drop(sub);
+          throw new PackActionError('budget', overBudget ?? workerLeft!.spent);
+        }
         subs.set(id, sub);
         mine.add(sub);
         delegated += 1;
         releaseTurnSlot();
         events.push({ type: 'subtask-start', id, agent: agent.name, prompt, cwd: sub.cwd, mode });
-        launchWorker(sub, prompt, roster);
+        launchWorker(sub, prompt, roster, undefined, workerLeft?.budget);
         if (release) void sub.ended.then(release, release);
         return JSON.stringify({ id, agent: agent.name, mode, cwd: sub.cwd, ...(quotaHint ? { quotaHint } : {}) });
       };
@@ -1899,6 +1919,8 @@ export function pack(options: PackOptions): Pack {
                   'capacity',
                   `${running} tasks are running already (the most allowed). Wait for one to finish.`,
                 );
+              const left = budgetLeft();
+              if (overBudget || left?.spent) throw new PackActionError('budget', overBudget ?? left!.spent);
               const record: PackSteer = { text, from, at: Date.now(), delivery: 'delivered' };
               sub.steers = [...(sub.steers ?? []), record];
               sub.status = 'running';
@@ -1928,7 +1950,7 @@ export function pack(options: PackOptions): Pack {
                   cwd: sub.cwd,
                   mode: sub.mode,
                 });
-              launchWorker(sub, text, roster, sub.sessionId);
+              launchWorker(sub, text, roster, sub.sessionId, left?.budget);
               if (release) void sub.ended.then(release, release);
               notify(sub);
               return `Continued ${sub.id} in its existing session. Call wait to follow it.`;
@@ -2197,8 +2219,7 @@ export function pack(options: PackOptions): Pack {
           inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
           async call(args) {
             const sub = find(args.id);
-            const used = total();
-            const left = remainingBudget(task.budget, used.usage ?? {}, used.costUsd);
+            const left = budgetLeft();
             if (left?.spent) throw new PackActionError('budget', left.spent);
             if (reviewBudgetReserved) throw new PackActionError('budget-busy');
             reviewBudgetReserved = !!left?.budget;
@@ -2272,6 +2293,8 @@ export function pack(options: PackOptions): Pack {
         if (!lead.capabilities.mcp) return failed(`${lead.name} cannot attach MCP servers, so it cannot lead a pack.`);
         const refusedMode = unsupportedMode(lead.name, lead.capabilities, task);
         if (refusedMode) return failed(refusedMode);
+        const leadBudget = budgetLeft();
+        if (leadBudget?.spent) return failed(leadBudget.spent, { kind: 'budget' });
         const server = await startLocalMcpServer({ name: 'pack', tools });
         let own: AgentResult;
         try {
@@ -2287,7 +2310,7 @@ export function pack(options: PackOptions): Pack {
           const run = startRun(lead, {
             ...task,
             prompt: brief ? withBriefing(task.prompt, brief) : task.prompt,
-            budget: undefined,
+            budget: leadBudget?.budget,
             mcpServers: [...(task.mcpServers ?? []), server.mcpServer],
           });
           leadRun = run;
@@ -2300,6 +2323,7 @@ export function pack(options: PackOptions): Pack {
               if (event.costUsd !== undefined) leadCost = event.costUsd;
               usageChanged();
             } else {
+              if (event.type === 'error' && overBudget) continue;
               if (event.type === 'session' && event.mode) effectiveMode = event.mode;
               observeAgent(lead.name, event, task.model);
               events.push(event);
@@ -2313,6 +2337,10 @@ export function pack(options: PackOptions): Pack {
           if (own.costUsd !== undefined) leadCost = own.costUsd;
           // A lead that reports usage only at the end can still take the pack over its budget.
           if (own.usage || own.costUsd !== undefined) usageChanged();
+          if (!overBudget && own.failure?.kind === 'budget') {
+            overBudget = own.error ?? 'The pack reached its budget.';
+            stopAll('budget');
+          }
         } finally {
           // The lead is gone: nobody is left to wait for, merge or steer what still runs.
           ended.abort();

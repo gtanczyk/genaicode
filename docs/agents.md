@@ -916,7 +916,7 @@ delegation should run on:
 - `claude({ apiKeyOnly: true })` starts `claude --bare`: `ANTHROPIC_API_KEY`, or Bedrock, Vertex
   or Foundry through `CLAUDE_CODE_USE_*`. Bare mode skips user hooks, plugins and the user-level
   `CLAUDE.md`; the driver adds the task directory, so the project's `CLAUDE.md` still applies.
-- `codexLive({ apiKeyOnly: true })` selects a per-process OpenAI API provider with the key in
+- `codex({ apiKeyOnly: true })` and `codexLive({ apiKeyOnly: true })` select a per-process OpenAI API provider with the key in
   `OPENAI_API_KEY` (or `CODEX_API_KEY`) and the endpoint in `OPENAI_BASE_URL`.
 - `antigravity({ authMethod })` signs in over ACP with `'gemini-api-key'` (`GEMINI_API_KEY`) or
   `'agent-platform'` (Vertex AI: `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`).

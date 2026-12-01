@@ -210,6 +210,17 @@ describe('claude driver', () => {
     expect(parser.outcome?.()).toEqual({ ok: false, error: 'Claude stopped: error_max_turns.' });
     expect(events).toContainEqual({ type: 'error', message: 'Claude stopped: error_max_turns.' });
   });
+
+  it('classifies error_max_budget_usd as a budget failure', () => {
+    const parser = createClaudeParser();
+    const events = feed(parser, [{ type: 'result', subtype: 'error_max_budget_usd', is_error: true }]);
+    expect(parser.outcome?.()).toEqual({
+      ok: false,
+      error: 'Claude stopped at its cost budget.',
+      failure: { kind: 'budget' },
+    });
+    expect(events).toContainEqual({ type: 'error', message: 'Claude stopped at its cost budget.' });
+  });
 });
 
 describe('codex driver', () => {
@@ -256,6 +267,24 @@ describe('codex driver', () => {
       'go',
     ]);
     expect(codexArgs({ prompt: 'go', cwd: '.' }, { config: { 'a.roots': [] } })).toContain('a.roots=[]');
+  });
+
+  it('selects an OpenAI API provider with apiKeyOnly and rejects runs without a key', () => {
+    expect(() => codexArgs({ prompt: 'go', cwd: '.', env: {} }, { apiKeyOnly: true })).toThrow(
+      'Codex automation requires OPENAI_API_KEY.',
+    );
+    const withOpenAi = codexArgs({ prompt: 'go', cwd: '.', env: { OPENAI_API_KEY: 'sk-test' } }, { apiKeyOnly: true });
+    expect(withOpenAi).toContain('model_provider="genaicode_openai_api"');
+    expect(withOpenAi.join(' ')).toContain('env_key="OPENAI_API_KEY"');
+    expect(withOpenAi.join(' ')).toContain('base_url="https://api.openai.com/v1"');
+    expect(withOpenAi.join(' ')).not.toContain('sk-test');
+
+    const withCodexKey = codexArgs(
+      { prompt: 'go', cwd: '.', env: { CODEX_API_KEY: 'sk-codex', OPENAI_BASE_URL: 'https://proxy.example/v1' } },
+      { apiKeyOnly: true },
+    );
+    expect(withCodexKey.join(' ')).toContain('env_key="CODEX_API_KEY"');
+    expect(withCodexKey.join(' ')).toContain('base_url="https://proxy.example/v1"');
   });
 
   it('includes the result or error text of live MCP tool calls in the chat', () => {
