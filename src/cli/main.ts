@@ -372,16 +372,15 @@ Notify options:
 
 Chat and UI options:
   -a, --agent <name>      Agent to start with (default: the first installed one; with --pack, the lead)
-      --pack [lead:list]  Enable API-billed delegation for a project team or named roster, e.g. claude:codex.
+      --pack [lead:list]  Enable budgeted delegation for a project team or named roster, e.g. claude:codex.
                           A team nobody named takes the agents with an API key set. Name an agent to
-                          run it on its own sign-in (codex, copilot, opencode, muse); claude and
-                          antigravity always need API billing.
+                          run it on its own sign-in (antigravity, codex, copilot, opencode, muse).
+                          Claude Code requires API billing.
                           Requires --max-tokens (or --max-cost for a Claude-only team).
       --max-parallel <n>  Delegated tasks that can run at once with --pack (default: 4)
       --max-tasks <n>     Most delegated tasks started in one lead turn (default: 25)
-      --delegate          Enable pack tools for API-billed agents with the same budget requirement.
-                          Using Antigravity as a third-party harness worker on personal OAuth violates
-                          Google's terms (https://antigravity.google/terms). Desktop handoffs are manual.
+      --delegate          Enable pack tools with the same budget requirement. Use -a to choose the lead.
+                          Antigravity runs through the official agy CLI (https://antigravity.google/terms).
       --verify <command>  Test command on each pack task's card (default: the project's npm test script)
   -C, --cwd <dir>         Directory the agent works in (default: current directory)
   -m, --model <id>        Model id passed to the agent CLI
@@ -836,7 +835,11 @@ async function runUi(
   const unprompted = new Set<string>();
   // What each agent's usage reports leave out, for the warning a team with it gets.
   const usageGaps = new Map<string, string>();
-  const gapWarning = (names: readonly string[]) =>
+  let personalAntigravity = false;
+  const teamWarning = (names: readonly string[]) =>
+    (personalAntigravity && names.includes('antigravity')
+      ? 'Antigravity will use the sign-in saved in agy. Delegated tasks count against that account’s quota.\n'
+      : '') +
     names
       .filter((name) => usageGaps.has(name))
       .map((name) => `${name} ${usageGaps.get(name)}: the session budget does not cap its work.\n`)
@@ -865,6 +868,7 @@ async function runUi(
     const billed = roster.map((entry) => entry.agent);
     agents = options.budget.maxTokens ? billed : billed.filter((agent) => agent.name === 'claude');
     for (const entry of roster) {
+      if (entry.agent.name === 'antigravity') personalAntigravity = entry.billing === 'plan';
       if (entry.usageGap) usageGaps.set(entry.agent.name, entry.usageGap);
       if (entry.metered && entry.billing === 'api') unprompted.add(entry.agent.name);
     }
@@ -957,7 +961,7 @@ async function runUi(
     }
     // The team is what this launch runs: an agent nobody put in it is not offered or messaged.
     const teamAgents = [...new Set([lead, ...members])];
-    cli.stderr.write(gapWarning(teamAgents.map((agent) => agent.name)));
+    cli.stderr.write(teamWarning(teamAgents.map((agent) => agent.name)));
     if (options.sessions) {
       sessionAgents = teamAgents;
       towerInbox = new TowerInbox(sessionAgents, cli.env, indexed);
@@ -1113,7 +1117,7 @@ async function runUi(
     }
     initial = start.agent.name;
   }
-  if (options.delegate && initial) cli.stderr.write(gapWarning([initial]));
+  if (options.delegate && initial) cli.stderr.write(teamWarning([initial]));
   const ui = await (cli.loadUi ?? loadBundledUi)();
   // `--sessions`: the index of every agent's sessions, as tools of the agent in this chat.
   // Session discovery and handoff drafts do not dispatch another turn.

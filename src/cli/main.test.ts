@@ -371,13 +371,27 @@ describe('parseCli', () => {
     );
     const tokens = ['--max-tokens', '1000'];
     expect(await refused(['ui', '--pack', 'claude:cursor', ...tokens], keys)).toContain('CURSOR_API_KEY');
-    expect(await refused(['ui', '--pack', 'claude:antigravity', ...tokens], keys)).toContain('GEMINI_API_KEY');
+    for (const flags of [
+      ['--pack', 'claude:antigravity'],
+      ['--delegate', '-a', 'antigravity'],
+    ]) {
+      const namedAgy = environment({ argv: ['ui', ...flags, ...tokens], env: keys, loadUi });
+      expect(await main(namedAgy.cli)).toBe(EXIT_OK);
+      expect(namedAgy.err()).toContain('sign-in saved in agy');
+    }
+    const apiAgy = environment({
+      argv: ['ui', '--pack', 'claude:antigravity', ...tokens],
+      env: { ...keys, GEMINI_API_KEY: 'test-key' },
+      loadUi,
+    });
+    expect(await main(apiAgy.cli)).toBe(EXIT_OK);
+    expect(apiAgy.err()).not.toContain('sign-in saved in agy');
     expect(await refused(['ui', '--pack', 'claude:codex', ...tokens], {})).toContain('ANTHROPIC_API_KEY');
     expect(await refused(['ui', '--pack', 'claude:ghost', ...tokens], keys)).toContain('Unknown agent "ghost"');
     expect(await refused(['ui', '--pack', '-a', 'cursor', ...tokens], keys)).toContain('CURSOR_API_KEY');
 
     // Nobody named a team and no key is set: agents on their own sign-in do not join by themselves.
-    const signedIn = pathWith('codex', 'copilot');
+    const signedIn = pathWith('codex', 'copilot', 'agy');
     const bare = await refused(['ui', '--pack', ...tokens], { PATH: signedIn });
     expect(bare).toContain('API billing');
     expect(bare).toContain('--pack codex:copilot');
@@ -388,7 +402,7 @@ describe('parseCli', () => {
     // With a key, a bare pack takes the agents billed through one.
     const billed = environment({
       argv: ['ui', '--pack', ...tokens],
-      env: { PATH: pathWith('claude', 'codex', 'copilot'), ...keys },
+      env: { PATH: pathWith('claude', 'codex', 'copilot', 'agy'), ...keys },
       loadUi,
     });
     expect(await main(billed.cli)).toBe(EXIT_OK);

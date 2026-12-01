@@ -8,6 +8,11 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+### Added
+
+- **Name Antigravity in a budgeted pack to use its native Google sign-in.** (#411)
+  - The CLI warns when delegated tasks use the saved account’s quota. An unnamed pack still selects agents with configured API billing.
+
 ## 3.9.1 — 2026-11-29
 
 ### Fixed
