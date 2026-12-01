@@ -501,7 +501,7 @@ export function TeamSection({ token, cwd, sessions, choose }: TeamSectionProps) 
           agent.
         </p>
         <p>
-          Using Antigravity as a worker in a third-party agent harness with personal Google sign-in violates the{' '}
+          The official <code>agy</code> CLI can run as a subagent through ACP on your Google sign-in under the{' '}
           <a href="https://antigravity.google/terms" target="_blank" rel="noreferrer">
             Antigravity terms
           </a>
@@ -522,9 +522,9 @@ export function TeamSection({ token, cwd, sessions, choose }: TeamSectionProps) 
       </div>
       <p>
         Choose a project lead and workers for an explicitly launched CLI pack (<code>genaicode ui --pack</code>); this
-        app does not start one. A pack needs a session budget. Claude and Antigravity join it on API billing only;
-        Cursor, Gemini CLI and Mistral Vibe with their API key; Codex, Copilot, OpenCode and Muse also on their own
-        sign-in. The roster is saved in <code>.genaicode/pack.json</code>.
+        app does not start one. A pack needs a session budget. Claude requires API billing. Name Antigravity, Codex,
+        Copilot, OpenCode or Muse on the command line to use its own sign-in. Cursor, Gemini CLI and Mistral Vibe
+        require keys. The roster is saved in <code>.genaicode/pack.json</code>.
       </p>
       <div className="card">
         {fixed ? (

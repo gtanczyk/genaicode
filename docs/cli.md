@@ -385,7 +385,7 @@ How each agent can take part:
 | agent        | signs in with a key, when you set                                                                          | on its own sign-in, when you name it |
 | ------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | Claude Code  | `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`   | no                                   |
-| Antigravity  | `GEMINI_API_KEY`, or `GOOGLE_GENAI_USE_VERTEXAI=true` with `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | no                                   |
+| Antigravity  | `GEMINI_API_KEY`, or `GOOGLE_GENAI_USE_VERTEXAI=true` with `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | yes (saved sign-in in `agy`)         |
 | Codex        | `OPENAI_API_KEY` (or `CODEX_API_KEY`); `OPENAI_BASE_URL` for another endpoint                              | yes (ChatGPT plan)                   |
 | Copilot CLI  |                                                                                                            | yes (Copilot plan)                   |
 | Cursor       | `CURSOR_API_KEY`                                                                                           | no                                   |
@@ -425,11 +425,13 @@ login. It reads the `CLAUDE.md` of the task's directory, but not your user-level
 hooks, plugins or keychain, so hooks you installed with `genaicode hooks install` do not report
 these runs. Codex reads `AGENTS.md` as usual.
 
-Using Antigravity as a worker in a third-party harness on consumer OAuth violates Google's terms.
+To run Antigravity on its saved sign-in as a worker, use e.g.
+`genaicode ui --pack codex:antigravity --max-tokens 40000`. Its tasks use that account’s quota.
+Google permits the official, unmodified AGY harness to run as a subagent over ACP.
 Anthropic prohibits routing requests on behalf of users through personal plan credentials.
 OpenAI recommends API keys for programmatic Codex workflows and does not forbid the plan there.
 GitHub documents Copilot's own sign-in for programs built on it.
-[Google's clarification](https://github.com/google-antigravity/antigravity-cli/issues/1542#issuecomment-6941368658) ·
+[Antigravity terms, section 6](https://antigravity.google/terms) ·
 [Claude credential policy](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) ·
 [Codex authentication](https://developers.openai.com/codex/auth) ·
 [Copilot SDK authentication](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate).

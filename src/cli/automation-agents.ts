@@ -45,9 +45,9 @@ interface Entry {
 }
 
 /**
- * The agents automatic delegation can run, in the order a team is assembled. Claude Code and
- * Antigravity take part on API billing only: their providers' terms keep a plan sign-in out of a
- * third-party harness that prompts for the person. Codex, Copilot, OpenCode and Muse may run on
+ * The agents automatic delegation can run, in the order a team is assembled. Claude Code
+ * takes part on API billing only. Antigravity uses the official agy harness over ACP.
+ * Antigravity, Codex, Copilot, OpenCode and Muse may run on
  * their own sign-in. The others are billed through a key of their own: Gemini CLI is told to use
  * it over a saved Google sign-in, and Cursor and Mistral Vibe read theirs from the environment.
  * Mistral Vibe and Muse report no token usage, so a budget cannot stop them: they join only by name.
@@ -99,8 +99,15 @@ const ENTRIES: readonly Entry[] = [
   {
     name: 'antigravity',
     needs: 'GEMINI_API_KEY (or GOOGLE_GENAI_USE_VERTEXAI=true with GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION)',
-    billing: (env) => (vertex(env) || set(env, 'GEMINI_API_KEY') ? 'api' : undefined),
-    create: (env) => antigravity({ authMethod: vertex(env) ? 'agent-platform' : 'gemini-api-key' }),
+    billing: (env) => {
+      if (vertex(env) || set(env, 'GEMINI_API_KEY')) return 'api';
+      // An incomplete request for Vertex must not fall through to the saved sign-in.
+      return on(env.GOOGLE_GENAI_USE_VERTEXAI) ? undefined : 'plan';
+    },
+    create: (env) =>
+      antigravity({
+        authMethod: vertex(env) ? 'agent-platform' : set(env, 'GEMINI_API_KEY') ? 'gemini-api-key' : undefined,
+      }),
   },
   {
     name: 'muse',

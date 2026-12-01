@@ -292,10 +292,9 @@ its own. The lead needs `capabilities.mcp` and sees these tools on an MCP server
   billing and a budget like `--pack`).
 - `pack()` runs the drivers you give it, on the credentials those drivers use. Handing work to an
   agent on a personal plan login can be against its provider's terms
-  ([legal.md](legal.md#handoffs-and-automatic-delegation)). The command line runs Claude Code and
-  Antigravity in a pack only as `claude({ apiKeyOnly: true })` and `antigravity({ authMethod })`,
-  uses `codexLive({ apiKeyOnly: true })` when a key is set, and asks for a budget; do the same in
-  your own code.
+  ([legal.md](legal.md#handoffs-and-automatic-delegation)). The CLI requires a budget and runs Claude Code as
+  `claude({ apiKeyOnly: true })`. It selects API billing for Antigravity and Codex when configured.
+  When you explicitly name Antigravity, its native CLI can also use its saved sign-in over ACP.
 - `resume`, `steer()` and `result.sessionId` are the lead's. Tasks still running when the lead
   finishes are stopped. Unmerged worktrees stay for the next turn; `agent.close()` removes them.
 

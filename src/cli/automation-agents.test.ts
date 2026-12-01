@@ -10,6 +10,7 @@ describe('automationRoster', () => {
       codex: 'plan',
       copilot: 'plan',
       opencode: 'plan',
+      antigravity: 'plan',
       muse: 'plan',
     });
   });
@@ -42,6 +43,7 @@ describe('automationRoster', () => {
       'codex',
       'copilot',
       'opencode',
+      'antigravity',
       'muse',
     ]);
     expect(AUTOMATION_AGENTS).toContain('vibe');
@@ -54,9 +56,9 @@ describe('automationRoster', () => {
 
   it('selects Vertex AI only when asked, not from a Google Cloud project alone', () => {
     const project = { GOOGLE_CLOUD_PROJECT: 'p', GOOGLE_CLOUD_LOCATION: 'us-central1' };
-    expect(billing(project)).not.toHaveProperty('antigravity');
+    expect(billing(project).antigravity).toBe('plan');
     expect(billing(project)).not.toHaveProperty('gemini');
-    expect(billing({ ...project, GOOGLE_GENAI_USE_VERTEXAI: 'false' })).not.toHaveProperty('antigravity');
+    expect(billing({ ...project, GOOGLE_GENAI_USE_VERTEXAI: 'false' }).antigravity).toBe('plan');
     const asked = { ...project, GOOGLE_GENAI_USE_VERTEXAI: 'true' };
     expect(billing(asked)).toMatchObject({ antigravity: 'api', gemini: 'api' });
     expect(billing({ ...asked, GOOGLE_CLOUD_LOCATION: '' })).not.toHaveProperty('antigravity');
@@ -71,7 +73,7 @@ describe('automationProblem', () => {
     expect(automationProblem('claude', available, tokens)).toBeUndefined();
     expect(automationProblem('copilot', available, tokens)).toBeUndefined();
     expect(automationProblem('cursor', available, tokens)).toContain('CURSOR_API_KEY');
-    expect(automationProblem('antigravity', available, tokens)).toContain('GEMINI_API_KEY');
+    expect(automationProblem('antigravity', available, tokens)).toBeUndefined();
     expect(automationProblem('claude', automationAgents({}), tokens)).toContain('ANTHROPIC_API_KEY');
   });
 
