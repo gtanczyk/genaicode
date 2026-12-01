@@ -10,6 +10,9 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ### Fixed
 
+- **Patch security vulnerabilities in CLI and desktop app dependencies.** (#417)
+  - Update `cross-spawn` to 7.1.2, `minimatch` to 11.0.10, and `ws` to 8.23.1 in `package-lock.json`.
+  - Update the Tauri desktop stack to 2.13.0 (`@tauri-apps/cli`, `tauri`, `gtk` 0.19, `webkit2gtk` 3.0), upgrading `cookie` to 0.18.3 and `glib` to 0.22.11.
 - **Enforce remaining pack budgets inside lead and worker runs.** (#416)
   - `pack()` passes the remaining `task.budget` to the lead and to each delegated or continued worker so Claude Code enforces `--max-budget-usd` natively and `error_max_budget_usd` stops the pack as a budget failure.
   - lib: `codex({ apiKeyOnly: true })` selects the per-process OpenAI API provider in headless `codex exec` runs, matching `codexLive({ apiKeyOnly: true })`.
