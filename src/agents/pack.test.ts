@@ -815,7 +815,7 @@ describe('pack', () => {
     const lead = fake(
       'lead',
       async (task, _emit, signal) => {
-        expect(task.budget).toBeUndefined();
+        expect(task.budget).toEqual({ maxTokens: 10, warnAt: Infinity });
         await tool(task, 'delegate', { agent: 'b', prompt: 'x' });
         if (!signal.aborted) await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
       },
@@ -829,6 +829,81 @@ describe('pack', () => {
     const result = await run.result;
     expect(result).toMatchObject({ status: 'failed', failure: { kind: 'budget' } });
     expect(result.error).toContain('token budget (15 of 10)');
+  });
+
+  it('passes remaining budget to lead and workers and stops when a worker hits its native cap', async () => {
+    const cwd = repo();
+    const seenBudgets: Array<{ agent: string; budget: unknown }> = [];
+    const lead = fake(
+      'lead',
+      async (task, emit, signal) => {
+        seenBudgets.push({ agent: 'lead', budget: task.budget });
+        emit({ type: 'usage', usage: { totalTokens: 20 }, costUsd: 0.25 });
+        const first = JSON.parse(await tool(task, 'delegate', { agent: 'a', prompt: 'one' })) as { id: string };
+        await tool(task, 'wait', { ids: [first.id] });
+        await tool(task, 'delegate', { agent: 'b', prompt: 'two' });
+        if (!signal.aborted) await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+      },
+      { mcp: true },
+    );
+    const workerA = fake('a', async (task, emit) => {
+      seenBudgets.push({ agent: 'a', budget: task.budget });
+      emit({ type: 'usage', usage: { totalTokens: 30 }, costUsd: 0.35 });
+    });
+    const workerB = fake('b', async (task, emit) => {
+      seenBudgets.push({ agent: 'b', budget: task.budget });
+      emit({ type: 'usage', usage: { totalTokens: 10 }, costUsd: 0.39 });
+      return {
+        status: 'failed',
+        ok: false,
+        exitCode: 1,
+        signal: null,
+        error: 'Claude stopped at its cost budget.',
+        failure: { kind: 'budget' },
+        usage: { totalTokens: 10 },
+        costUsd: 0.39,
+      };
+    });
+    const result = await pack({ lead, members: [workerA, workerB] }).run({
+      prompt: 'go',
+      cwd,
+      budget: { maxTokens: 100, maxCostUsd: 1 },
+    }).result;
+    expect(seenBudgets).toEqual([
+      { agent: 'lead', budget: { maxTokens: 100, maxCostUsd: 1, warnAt: Infinity } },
+      { agent: 'a', budget: { maxTokens: 80, maxCostUsd: 0.75, warnAt: Infinity } },
+      { agent: 'b', budget: { maxTokens: 50, maxCostUsd: 0.4, warnAt: Infinity } },
+    ]);
+    expect(result).toMatchObject({
+      status: 'failed',
+      failure: { kind: 'budget' },
+      error: 'Claude stopped at its cost budget.',
+    });
+  });
+
+  it('refuses delegation once the pack budget is spent', async () => {
+    const cwd = repo();
+    let error: string | undefined;
+    const lead = fake(
+      'lead',
+      async (task, emit) => {
+        emit({ type: 'usage', usage: { totalTokens: 10 }, costUsd: 1 });
+        try {
+          await tool(task, 'delegate', { agent: 'a', prompt: 'one' });
+        } catch (err) {
+          error = err instanceof Error ? err.message : String(err);
+        }
+      },
+      { mcp: true },
+    );
+    const workerA = fake('a', async () => {});
+    const result = await pack({ lead, members: [workerA] }).run({
+      prompt: 'go',
+      cwd,
+      budget: { maxTokens: 10, maxCostUsd: 1 },
+    }).result;
+    expect(error).toContain('budget');
+    expect(result.ok).toBe(true);
   });
 
   it('counts usage the lead reports only at the end against the budget', async () => {

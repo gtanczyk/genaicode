@@ -9,6 +9,12 @@ import { configuredMcpServers } from './mcp-isolation.js';
 export type CodexSandbox = 'read-only' | 'workspace-write' | 'danger-full-access';
 
 export interface CodexAgentOptions {
+  /**
+   * Select a per-process OpenAI API provider instead of the saved login. The key is `OPENAI_API_KEY`
+   * (or `CODEX_API_KEY`), and `OPENAI_BASE_URL` names another endpoint. A run without a key fails
+   * before Codex starts.
+   */
+  apiKeyOnly?: boolean;
   /** Executable name or path. Default `codex`. */
   command?: string;
   /** Default `workspace-write`: edits inside `cwd`, no network. */
@@ -82,11 +88,31 @@ export function codex(options: CodexAgentOptions = {}): CodingAgent {
   });
 }
 
+/** The variable holding the API key of an `apiKeyOnly` run, when one is set. */
+export function codexApiKeyVariable(env: NodeJS.ProcessEnv): 'OPENAI_API_KEY' | 'CODEX_API_KEY' | undefined {
+  return env.OPENAI_API_KEY?.trim() ? 'OPENAI_API_KEY' : env.CODEX_API_KEY?.trim() ? 'CODEX_API_KEY' : undefined;
+}
+
+/** `-c` overrides that select a per-process OpenAI API provider without touching the saved login. */
+export function codexApiKeyArgs(env: NodeJS.ProcessEnv): string[] {
+  const key = codexApiKeyVariable(env);
+  if (!key) throw new Error('Codex automation requires OPENAI_API_KEY.');
+  const url = env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1';
+  // Only the variable name goes on the command line, never the key.
+  return [
+    '-c',
+    'model_provider="genaicode_openai_api"',
+    '-c',
+    `model_providers.genaicode_openai_api={name="OpenAI API",base_url=${JSON.stringify(url)},env_key="${key}",wire_api="responses",requires_openai_auth=false}`,
+  ];
+}
+
 export function codexArgs(task: AgentTask, options: CodexAgentOptions = {}): string[] {
   const permissions = resolvePermissions(task.permissions);
   exclusiveOption('codex', 'sandbox', options.sandbox !== undefined, 'sandbox', permissions.sandbox !== undefined);
   const flags = codexPermissionFlags(permissions);
   const args = ['exec', '--json'];
+  if (options.apiKeyOnly) args.push(...codexApiKeyArgs(task.env ?? process.env));
   if (task.threadHistory === 'temporary' && !task.resume) args.push('--ephemeral');
   if (!permissions.sandbox) args.push('--sandbox', options.sandbox ?? 'workspace-write');
   args.push(...flags.args);
