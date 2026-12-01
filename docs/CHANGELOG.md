@@ -8,6 +8,8 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+## 3.10.0 — 2026-12-01
+
 ### Added
 
 - **Name Antigravity in a budgeted pack to use its native Google sign-in.** (#411)
