@@ -8,6 +8,8 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+## 3.10.1 — 2026-12-02
+
 ### Fixed
 
 - **Patch security vulnerabilities in CLI and desktop app dependencies.** (#417)
