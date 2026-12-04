@@ -104,7 +104,13 @@ export { cloudSessionOf, codexCloudSessions, githubCloudSessions, joinedCloudSes
 export type { CodexCloudOptions, GitHubCloudOptions, RunCommand } from './cloud.js';
 export { agentMemoryFiles, memoryTools } from './memory.js';
 export type { AgentMemoryFile, AgentMemoryOptions } from './memory.js';
-export { MANUAL_HANDOFF_INSTRUCTIONS, serveMcpStdio, SESSION_TOOLS_INSTRUCTIONS, sessionTools } from './tools.js';
+export {
+  MANUAL_HANDOFF_INSTRUCTIONS,
+  serveMcpStdio,
+  SESSION_LINKS_INSTRUCTIONS,
+  SESSION_TOOLS_INSTRUCTIONS,
+  sessionTools,
+} from './tools.js';
 export type { SessionToolsOptions } from './tools.js';
 export type { SessionInfo, SessionQuery, SessionReadOptions, SessionSource, SessionActivity } from './types.js';
 export {

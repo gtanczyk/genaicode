@@ -166,6 +166,12 @@ export interface AgentChatProps {
    * the desktop app).
    */
   onRevealFile?(path: string): void;
+  /**
+   * Makes `[label](genaicode-session:<source>/<id>)` links in replies (as the sessions tools write
+   * them with `sessionLinks`) buttons: called with the session id and, when the link names it, the
+   * store it came from. The host opens that session.
+   */
+  onOpenSession?(id: string, source?: string): void;
   /** Tool name as shown, e.g. without an MCP server prefix. Default: friendlier names for common tools. */
   formatToolName?(name: string): string;
   /**
@@ -316,8 +322,15 @@ export function AgentChat(props: AgentChatProps) {
       ? undefined
       : (onArtifactSubmit ?? ((artifact, data) => onSend(artifactSubmission(artifact, data))));
   const submitArtifactLatest = useLatest(submitArtifact);
-  const rootClass = ['gc-chat', props.onOpenFile && 'gc-opens-files', props.className].filter(Boolean).join(' ');
-  const { onOpenFile, onRevealFile } = props;
+  const rootClass = [
+    'gc-chat',
+    props.onOpenFile && 'gc-opens-files',
+    props.onOpenSession && 'gc-opens-sessions',
+    props.className,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const { onOpenFile, onRevealFile, onOpenSession } = props;
   const theme = props.theme && props.theme !== 'auto' ? props.theme : undefined;
   const agentName = state.agent || 'the agent';
   const [fileMenu, setFileMenu] = useState<{ path: string; position?: FilePosition; x: number; y: number }>();
@@ -734,7 +747,8 @@ export function AgentChat(props: AgentChatProps) {
               onDragOver={onDragOver}
               onContextMenu={onFileContextMenu}
               // A file link or local image thumbnail (`data-gc-file`, from Markdown) opens like any other path.
-              onClick={onOpenFile ? handleFileOpenClick(onOpenFile) : undefined}
+              // A session link (`data-gc-session`, from Markdown) opens that session.
+              onClick={onOpenFile || onOpenSession ? handleOpenClick(onOpenFile, onOpenSession) : undefined}
             >
               {props.header !== undefined ? (
                 props.header
@@ -1220,6 +1234,21 @@ export function turnFoldStretches(
  * Renders folded turn step entries using the same `Entry` renderer as the transcript (preserving
  * tool diffs/output, answered approvals, file patches, completed plans and clickable file links).
  */
+function handleOpenClick(onOpenFile: AgentChatProps['onOpenFile'], onOpenSession: AgentChatProps['onOpenSession']) {
+  const openFile = onOpenFile ? handleFileOpenClick(onOpenFile) : undefined;
+  return (event: ReactMouseEvent<HTMLDivElement>) => {
+    const session = onOpenSession ? (event.target as Element).closest?.('[data-gc-session]') : null;
+    const id = session?.getAttribute('data-gc-session');
+    if (id) {
+      const source = session!.getAttribute('data-gc-session-source');
+      if (source) onOpenSession!(id, source);
+      else onOpenSession!(id);
+      return;
+    }
+    openFile?.(event);
+  };
+}
+
 function handleFileOpenClick(onOpenFile: NonNullable<AgentChatProps['onOpenFile']>) {
   return (event: ReactMouseEvent<HTMLDivElement>) => {
     const el = (event.target as Element).closest?.('[data-gc-file]');

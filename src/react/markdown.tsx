@@ -56,6 +56,7 @@ const INLINE = new RegExp(
     LOCAL_IMAGE.source,
     String.raw`${linkLabel.source}(?<url>${destination(/(?:https?:\/\/|mailto:)/)})\)`,
     String.raw`${linkLabel.source}(?<file>${localTarget})\)`,
+    String.raw`${linkLabel.source}(?<session>genaicode-session:[A-Za-z0-9_.:/-]{1,250})\)`,
     /https?:\/\/[^\s<>()]{0,2000}[^\s<>().,;:!?'"]/.source,
   ].join('|'),
   'g',
@@ -69,6 +70,18 @@ const RELATIVE_DOCUMENT = new RegExp(
     String.raw`(?<relativeDoc><[^<>:\r\n]{1,2000}\.[mM][dD]>|[^\s():<>]{1,2000}\.[mM][dD])\)`,
   'g',
 );
+
+const SESSION_LINK = /^genaicode-session:(?:([A-Za-z0-9_.-]{1,40})\/)?([A-Za-z0-9_.:-]{1,200})$/;
+
+/**
+ * The session a `genaicode-session:<id>` or `genaicode-session:<source>/<id>` link names (as the
+ * sessions tools write them with `sessionLinks`), or undefined for a malformed one.
+ */
+export function parseSessionLink(target: string): { id: string; source?: string } | undefined {
+  const match = SESSION_LINK.exec(target);
+  if (!match) return undefined;
+  return match[1] ? { id: match[2], source: match[1] } : { id: match[2] };
+}
 
 function unwrapDestination(target: string): string {
   return target.startsWith('<') ? target.slice(1, -1) : target;
@@ -388,6 +401,26 @@ function inline(text: string, options: InlineOptions, links = true): ReactNode[]
     } else if (match.groups?.url) {
       const label = inline(token.slice(1, token.indexOf(']')), options, false);
       out.push(links ? link(unwrapDestination(match.groups.url), label, key++) : <span key={key++}>{label}</span>);
+    } else if (match.groups?.session) {
+      // A link to another agent's session, as the sessions tools write them: the host opens it as a chat.
+      const label = inline(token.slice(1, token.indexOf(']')), options, false);
+      const target = parseSessionLink(match.groups.session);
+      out.push(
+        links && target ? (
+          <button
+            key={key++}
+            type="button"
+            className="gc-session-link"
+            data-gc-session={target.id}
+            data-gc-session-source={target.source}
+            title={`Open session ${target.id}`}
+          >
+            {label}
+          </button>
+        ) : (
+          <span key={key++}>{label}</span>
+        ),
+      );
     } else if (match.groups?.file || match.groups?.relativeDoc) {
       // A link to a file on disk, as agents write them: the label, path, and optional line position.
       const label = inline(token.slice(1, token.indexOf(']')), options, false);

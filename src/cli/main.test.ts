@@ -961,8 +961,8 @@ describe('parseCli', () => {
     // The agent without MCP cannot be chatted with here, but its sessions are in the index.
     // The agent is told to ask the index, not its own session listing.
     expect(told).toContain('use sessions_waiting first');
-    expect(listed).toContain('- plain plain-1');
-    expect(listed).toContain('- mcp mcp-1');
+    expect(listed).toContain('- plain [plain-1](genaicode-session:plain/plain-1)');
+    expect(listed).toContain('- mcp [mcp-1](genaicode-session:mcp/mcp-1)');
 
     const refused = environment({ argv: ['ui', '--sessions', '-a', 'plain'], agents, loadUi });
     expect(await main(refused.cli)).toBe(EXIT_USAGE);

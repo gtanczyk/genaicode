@@ -660,6 +660,38 @@ describe('AgentChat', () => {
     expect(document.querySelector('a[href="https://example.com"]')).not.toBeNull();
   });
 
+  it('opens a session linked in a reply when the host can, and leaves it plain otherwise', () => {
+    const state = fixture({
+      turns: [
+        {
+          id: 1,
+          agent: 'claude',
+          prompt: 'p',
+          startedAt: 1,
+          entries: [
+            {
+              kind: 'text',
+              text: 'See [4f872864](genaicode-session:claude/4f872864-da1e) and [old](genaicode-session:abc-1), not [bad](genaicode-session:a b).',
+              streaming: false,
+            },
+          ],
+        },
+      ],
+    });
+    render({ state });
+    expect(document.querySelector('.gc-opens-sessions')).toBeNull();
+    const onOpenSession = vi.fn();
+    render({ state, onOpenSession });
+    const links = Array.from(document.querySelectorAll<HTMLButtonElement>('button.gc-session-link'));
+    expect(links.map((link) => link.textContent)).toEqual(['4f872864', 'old']);
+    expect(document.querySelector('.gc-opens-sessions')).not.toBeNull();
+    act(() => links[0].click());
+    expect(onOpenSession).toHaveBeenLastCalledWith('4f872864-da1e', 'claude');
+    act(() => links[1].click());
+    expect(onOpenSession).toHaveBeenLastCalledWith('abc-1');
+    expect(document.querySelector('a[href^="genaicode-session"]')).toBeNull();
+  });
+
   it('puts the host controls in a row under the field, with the attach button', () => {
     render({
       state: fixture({ status: 'idle', queued: [] }),

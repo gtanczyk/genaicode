@@ -149,6 +149,28 @@ describe('sessionTools', () => {
     await expect(read.call({ id: 'zzzzzzzz' })).rejects.toThrow('No session with id zzzzzzzz.');
     await expect(read.call({})).rejects.toThrow('needs the id');
   });
+
+  it('writes session ids as links a chat can open, with sessionLinks', async () => {
+    const linked = Object.fromEntries(
+      sessionTools([claude, codex], { env: env(), now: () => NOW, sessionLinks: true }).map((tool) => [
+        tool.name,
+        tool,
+      ]),
+    );
+    expect(await call(linked.sessions_list!, { agent: 'codex' })).toMatch(
+      /^- codex \[dddddddd-4444\]\(genaicode-session:codex\/dddddddd-4444\) {2}unfinished/,
+    );
+    expect(await call(linked.sessions_read!, { id: 'aaaaaaaa' })).toMatch(
+      /^claude \[aaaaaaaa-1111\]\(genaicode-session:claude\/aaaaaaaa-1111\) {2}waiting/,
+    );
+    expect(await call(linked.sessions_waiting!)).toContain('[bbbbbbbb-2222](genaicode-session:claude/bbbbbbbb-2222)');
+    // An id the link grammar does not accept stays plain.
+    const odd = source('codex', [session('codex', 'has space', { cwd: '/w', firstPrompt: 'x' })]);
+    const plain = sessionTools([odd], { env: env(), now: () => NOW, sessionLinks: true }).find(
+      (tool) => tool.name === 'sessions_list',
+    )!;
+    expect(await call(plain)).toMatch(/^- codex has space /);
+  });
 });
 
 describe('sessionTools with hook reports', () => {
