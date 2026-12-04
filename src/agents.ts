@@ -206,6 +206,7 @@ export {
   memoryTools,
   serveMcpStdio,
   MANUAL_HANDOFF_INSTRUCTIONS,
+  SESSION_LINKS_INSTRUCTIONS,
   SESSION_TOOLS_INSTRUCTIONS,
   sessionTools,
   findTopic,

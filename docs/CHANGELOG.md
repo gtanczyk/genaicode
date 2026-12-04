@@ -8,6 +8,12 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+### Added
+
+- **Open a session named in a chat reply with one click.** (#419)
+  - In `genaicode ui` and `genaicode chat --sessions`, session ids the sessions tools return are links, and the agent keeps them in its replies. Clicking one opens that session as a chat, as Open on the Sessions page does.
+  - lib: `sessionTools({ sessionLinks: true })` writes ids as `[id](genaicode-session:<source>/<id>)`; serve them with `SESSION_LINKS_INSTRUCTIONS` appended. `<AgentChat onOpenSession>` makes such links buttons.
+
 ## 3.10.1 — 2026-12-02
 
 ### Fixed

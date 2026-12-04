@@ -31,7 +31,17 @@ export interface SessionToolsOptions {
    * `sessions_waiting`), so a host can add that session's working directory to its allowed roots.
    */
   onSession?(session: SessionInfo): void;
+  /**
+   * Write each session id as a Markdown link, `[id](genaicode-session:<source>/<id>)`, for a chat
+   * that opens such a link (as `genaicode ui` does). Serve them with `SESSION_LINKS_INSTRUCTIONS`
+   * appended, so the agent keeps the links in its replies. Default false: plain ids.
+   */
+  sessionLinks?: boolean;
 }
+
+/** Appended to the server instructions when the tools write `sessionLinks`. */
+export const SESSION_LINKS_INSTRUCTIONS =
+  ' Session ids in these results are Markdown links the user can click to open that session. When you name a session in a reply, keep its link: copy the part in parentheses unchanged; the label in brackets may be shortened, for example to the first 8 characters of the id.';
 
 /**
  * The session index as MCP tools, so an agent can answer "what is open, and what waits for me?"
@@ -41,6 +51,11 @@ export interface SessionToolsOptions {
  */
 export function sessionTools(sources: readonly SessionSource[], options: SessionToolsOptions = {}): McpTool[] {
   const now = options.now ?? Date.now;
+  // Only ids and sources the chat's link grammar accepts become links; any other stays plain.
+  const idOf = (session: SessionInfo) =>
+    options.sessionLinks && /^[A-Za-z0-9_.:-]{1,200}$/.test(session.id) && /^[A-Za-z0-9_.-]{1,40}$/.test(session.source)
+      ? `[${session.id}](genaicode-session:${session.source}/${session.id})`
+      : session.id;
   const query = (days: number) => ({
     since: now() - days * DAY_MS,
     readOnly: true,
@@ -123,7 +138,7 @@ export function sessionTools(sources: readonly SessionSource[], options: Session
         const shown = matching.slice(0, positive(args.limit, 20, 100));
         if (!shown.length) return `No matching sessions in the last ${days} days.${unread(errors)}`;
         for (const session of shown) options.onSession?.(session);
-        const lines = shown.map((session) => sessionLine(session, now()));
+        const lines = shown.map((session) => sessionLine(session, now(), idOf));
         const more = matching.length > shown.length ? `\n(${matching.length - shown.length} more match.)` : '';
         return `${lines.join('\n')}${more}${unread(errors)}`;
       },
@@ -156,7 +171,7 @@ export function sessionTools(sources: readonly SessionSource[], options: Session
           maxToolOutput: 400,
         });
         const archived = session.archived || isArchived(session, archive) ? ' [archived]' : '';
-        const head = `${session.agent} ${session.id}  ${stateOf(session) ?? 'no state'}${archived}  ${session.cwd ?? session.repository ?? ''}${session.title ? `\n${oneLine(session.title, 160)}` : ''}`;
+        const head = `${session.agent} ${idOf(session)}  ${stateOf(session) ?? 'no state'}${archived}  ${session.cwd ?? session.repository ?? ''}${session.title ? `\n${oneLine(session.title, 160)}` : ''}`;
         if (!turns.length) return `${head}\n(Nothing readable was said in it.)`;
         const body = turns.map((turn) => {
           const lines = [`## User\n${cut(turn.prompt, 2000)}`];
@@ -203,7 +218,7 @@ export function sessionTools(sources: readonly SessionSource[], options: Session
             (ask) =>
               `    open question ${ask.id}: ${ask.tool ?? 'a tool'}${ask.preview ? `: ${oneLine(ask.preview)}` : ''}`,
           );
-          return [sessionLine(session, now()), ...commands, ...open].join('\n');
+          return [sessionLine(session, now(), idOf), ...commands, ...open].join('\n');
         });
         return `Waiting for you in the last ${days} days (${shown.length} of ${waiting.length}):\n${lines.join('\n')}${unread(errors)}`;
       },
@@ -220,14 +235,14 @@ export function sessionTools(sources: readonly SessionSource[], options: Session
   ];
 }
 
-function sessionLine(session: SessionInfo, now: number): string {
+function sessionLine(session: SessionInfo, now: number, idOf: (session: SessionInfo) => string): string {
   const tool = session.waitingFor === 'approval' && session.waitingTool ? ` (${session.waitingTool})` : '';
   const archived = session.archived ? ' [archived]' : '';
   const ending = session.ending ? ` [ends with: ${session.ending}]` : '';
   const label = session.title ?? session.lastPrompt ?? session.firstPrompt ?? '(no prompt)';
   const asked = session.title && session.lastPrompt ? `\n    latest prompt: ${oneLine(session.lastPrompt, 240)}` : '';
   const reply = session.lastReply ? `\n    agent: ${oneLine(session.lastReply, 240)}` : '';
-  return `- ${session.agent} ${session.id}  ${stateOf(session) ?? 'no state'}${tool}${ending}${archived}  ${ago(now - session.updatedAt)} ago  ${session.cwd ?? session.repository ?? ''}\n    ${oneLine(label, 160)}${asked}${reply}`;
+  return `- ${session.agent} ${idOf(session)}  ${stateOf(session) ?? 'no state'}${tool}${ending}${archived}  ${ago(now - session.updatedAt)} ago  ${session.cwd ?? session.repository ?? ''}\n    ${oneLine(label, 160)}${asked}${reply}`;
 }
 
 /**

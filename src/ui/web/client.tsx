@@ -1278,7 +1278,7 @@ function App({ selected }: { selected?: string }) {
     void switchChat({ type: 'topic-chat', topic: topicId }, 'start a chat for that topic');
   const startHomeChat = () => void switchChat({ type: 'home-chat' }, 'start a new chat');
   // The row's store goes with its id: another store may hold a session with the same one.
-  const continueChat = (chat: Pick<SessionInfo, 'id' | 'source'> & Partial<SessionInfo>) =>
+  const continueChat = (chat: Pick<SessionInfo, 'id'> & Partial<SessionInfo>) =>
     void switchChat({ type: 'continue', id: chat.id, source: chat.source }, 'open that chat', quotedTitle(chat));
   // "Continue here" brings a session into the chat: in a project its turns join the conversation.
   const takeOverChat = (chat: Pick<SessionInfo, 'id' | 'source'> & Partial<SessionInfo>) =>
@@ -2638,6 +2638,7 @@ function App({ selected }: { selected?: string }) {
               attachments={config?.uploads && !inSetup ? ATTACH : undefined}
               onOpenFile={openFile}
               onRevealFile={config?.reveal ? revealFile : undefined}
+              onOpenSession={inSetup ? undefined : (id, source) => continueChat(source ? { id, source } : { id })}
               renderPrompt={promptBubble}
               renderFailure={(turn) =>
                 // The agent did not take the model set for it: said with the model and the agent.

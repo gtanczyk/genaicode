@@ -4,7 +4,7 @@ import { ChatHub, type HubChat } from './hub.js';
 import { PackPool } from '../agents/pack-pool.js';
 import type { Pack } from '../agents/pack.js';
 import { scopedMcpServers, type startLocalMcpServer } from '../agents/mcp-server.js';
-import { sessionTools, MANUAL_HANDOFF_INSTRUCTIONS } from '../agents/sessions/tools.js';
+import { sessionTools, MANUAL_HANDOFF_INSTRUCTIONS, SESSION_LINKS_INSTRUCTIONS } from '../agents/sessions/tools.js';
 import { memoryTools } from '../agents/sessions/memory.js';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -641,12 +641,17 @@ export async function runWeb(options: WebRunOptions): Promise<number> {
           ...sessionTools(webOptions.sessionSources ?? agentSessionSources(agents), {
             env: liveEnv,
             onSession: (session) => session.cwd && addRoot(session.cwd),
+            sessionLinks: true,
           }),
           ...memoryTools({ env: liveEnv, cwd: webOptions.cwd }),
         ]
       : undefined;
     const index = localTools
-      ? await channels.open({ name: 'sessions', tools: localTools, instructions: MANUAL_HANDOFF_INSTRUCTIONS })
+      ? await channels.open({
+          name: 'sessions',
+          tools: localTools,
+          instructions: MANUAL_HANDOFF_INSTRUCTIONS + SESSION_LINKS_INSTRUCTIONS,
+        })
       : undefined;
     try {
       current = createChatController({

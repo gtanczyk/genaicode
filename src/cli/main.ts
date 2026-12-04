@@ -55,7 +55,12 @@ import {
   listSessions,
   readSession,
 } from '../agents/sessions/index.js';
-import { serveMcpStdio, MANUAL_HANDOFF_INSTRUCTIONS, sessionTools } from '../agents/sessions/tools.js';
+import {
+  serveMcpStdio,
+  MANUAL_HANDOFF_INSTRUCTIONS,
+  SESSION_LINKS_INSTRUCTIONS,
+  sessionTools,
+} from '../agents/sessions/tools.js';
 import { memoryTools } from '../agents/sessions/memory.js';
 import { codexCloudSessions, githubCloudSessions, joinedCloudSessions } from '../agents/sessions/cloud.js';
 import { codexProjects } from '../agents/sessions/codex.js';
@@ -1127,7 +1132,11 @@ async function runUi(
   };
   const tools = options.sessions
     ? [
-        ...sessionTools(indexed, { env: cli.env, onSession: (session) => session.cwd && addRoot(session.cwd) }),
+        ...sessionTools(indexed, {
+          env: cli.env,
+          onSession: (session) => session.cwd && addRoot(session.cwd),
+          sessionLinks: true,
+        }),
         ...memoryTools({ env: cli.env, cwd: options.cwd }),
       ]
     : undefined;
@@ -1135,7 +1144,7 @@ async function runUi(
     ? await startLocalMcpServer({
         name: 'sessions',
         tools,
-        instructions: MANUAL_HANDOFF_INSTRUCTIONS,
+        instructions: MANUAL_HANDOFF_INSTRUCTIONS + SESSION_LINKS_INSTRUCTIONS,
       })
     : undefined;
   const mcpServers = [...options.mcpServers, ...(index ? [index.mcpServer] : [])];
