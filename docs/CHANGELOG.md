@@ -8,6 +8,8 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+## 3.11.0 — 2026-12-04
+
 ### Added
 
 - **Open a session named in a chat reply with one click.** (#419)
