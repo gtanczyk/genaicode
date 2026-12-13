@@ -8,6 +8,8 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+## 3.11.1 — 2026-12-13
+
 ### Fixed
 
 - **Patch Dependabot alerts for `protobufjs` and `glob`.** (#421)
