@@ -10,7 +10,7 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ### Fixed
 
-- **Patch Dependabot alerts for `protobufjs` and `glob`.**
+- **Patch Dependabot alerts for `protobufjs` and `glob`.** (#421)
   - Update `protobufjs` to 7.6.6 in `package-lock.json`.
   - Override `flat-cache`'s `rimraf` to ^6.1.5 so ESLint no longer pulls `glob` 7.
 
