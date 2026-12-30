@@ -8,8 +8,12 @@ A PR that changes `src/` (tests excluded) must add a line under `## Unreleased`,
 
 ## Unreleased
 
+## 3.11.1 — 2026-12-30
+
 ### Fixed
 
+- **Patch security vulnerabilities in the development dependencies Vite and `es-toolkit`.** (#423)
+  - Update Vite to 6.4.6 and Ink's transitive dependency `es-toolkit` to 1.53.1.
 - **Patch Dependabot alerts for `protobufjs` and `glob`.** (#421)
   - Update `protobufjs` to 7.6.6 in `package-lock.json`.
   - Override `flat-cache`'s `rimraf` to ^6.1.5 so ESLint no longer pulls `glob` 7.
